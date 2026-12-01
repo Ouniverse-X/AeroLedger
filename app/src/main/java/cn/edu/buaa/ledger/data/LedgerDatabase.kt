@@ -29,9 +29,12 @@ data class PaymentPlan(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val amountCents: Long,
     val dueAt: Long, val zoneId: String = java.time.ZoneId.systemDefault().id,
     val status: String = "pending", val reminderEnabled: Boolean = true,
-    val revision: Long = 1, val notifiedRevision: Long = 0
+    val revision: Long = 1, val notifiedRevision: Long = 0,
+    val reminderAt: Long? = null
 ) {
     val needsReminder: Boolean get() = status == "pending" && reminderEnabled && notifiedRevision != revision
+    val scheduledReminderAt: Long get() = reminderAt ?: dueAt
+    val dueDate: LocalDate get() = java.time.Instant.ofEpochMilli(dueAt).atZone(java.time.ZoneId.of(zoneId)).toLocalDate()
 }
 
 @Entity(tableName = "monthly_reviews")
@@ -73,10 +76,15 @@ interface LedgerDao {
 }
 
 @Database(entities = [CategoryEntity::class, TransactionEntity::class, BudgetEntity::class, PaymentPlan::class,
-    ReviewEntity::class, MetaEntity::class, ImportReceipt::class], version = 3, exportSchema = true)
+    ReviewEntity::class, MetaEntity::class, ImportReceipt::class], version = 4, exportSchema = true)
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
     companion object {
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE payment_plans ADD COLUMN reminderAt INTEGER")
+            }
+        }
         val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN transactionTime TEXT NOT NULL DEFAULT ''")

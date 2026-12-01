@@ -149,7 +149,7 @@ import java.time.format.DateTimeFormatter
             Panel(Modifier.clickable(onClick=onPlans)) {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Outlined.NotificationsNone,null,tint=MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f)) { Text("${pending.size} 项待缴",style=MaterialTheme.typography.titleMedium); Subtitle("${pending.first().name} · ${formatDue(pending.first().dueAt)}") }
+                    Column(Modifier.weight(1f)) { Text("${pending.size} 项待缴计划",style=MaterialTheme.typography.titleMedium); Subtitle("${pending.first().name} · ${pending.first().dueDate} 到期") }
                     Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -202,12 +202,11 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-fun formatDue(at: Long) = DateTimeFormatter.ofPattern("MM-dd HH:mm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
-
 @Composable fun PaymentsScreen(data: LedgerData,notifications: Boolean,onPermission:()->Unit,
     onEdit:(PaymentPlan)->Unit,onChange:(PaymentPlan)->Unit,onRecord:(PaymentPlan)->Unit,onAdd:()->Unit) {
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<PaymentPlan?>(null) }
+    val today = rememberDeviceDate()
     val pending=data.plans.filter {it.status=="pending"}.sortedBy{it.dueAt}
     val history=data.plans.filter {it.status!="pending"}.sortedByDescending {it.dueAt}
     confirm?.let { plan -> AlertDialog(onDismissRequest={confirm=null},icon={Icon(Icons.Outlined.TaskAlt,null)},title={Text("确认已经缴费？")},
@@ -215,18 +214,20 @@ fun formatDue(at: Long) = DateTimeFormatter.ofPattern("MM-dd HH:mm").format(Inst
         confirmButton={TextButton({onChange(plan.copy(status="paid"));confirm=null}){Text("标记已缴")}},dismissButton={TextButton({confirm=null}){Text("返回")}}) }
     LazyColumn(contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) { Text("待缴计划 · ${pending.size} 项",style=MaterialTheme.typography.titleMedium);TextButton(onAdd) { Icon(Icons.Outlined.Add,null,Modifier.size(18.dp));Text("添加计划") } } }
-        if(pending.isEmpty()) item { EmptyState("暂时没有待缴项目","点击“添加计划”新建缴费项目。",icon=Icons.Outlined.EventAvailable) }
-        items(pending,key={it.id}) { plan -> PaymentCard(plan,onEdit,onChange,{confirm=it},onRecord,notifications) }
+        if(pending.isEmpty()) item { EmptyState("暂时没有待缴计划","点击“添加计划”新建缴费计划。",icon=Icons.Outlined.EventAvailable) }
+        items(pending,key={it.id}) { plan -> PaymentCard(plan,onEdit,onChange,{confirm=it},onRecord,notifications,today) }
         if(history.isNotEmpty()) {
             item { SectionHeader("历史计划 · ${history.size} 项",if(showHistory)"收起" else "展开") {showHistory=!showHistory} }
-            if(showHistory) items(history,key={it.id}) { plan -> PaymentCard(plan,onEdit,onChange,{confirm=it},onRecord,notifications) }
+            if(showHistory) items(history,key={it.id}) { plan -> PaymentCard(plan,onEdit,onChange,{confirm=it},onRecord,notifications,today) }
         }
     }
 }
 
 @Composable private fun PaymentCard(plan: PaymentPlan,onEdit:(PaymentPlan)->Unit,onChange:(PaymentPlan)->Unit,onPaid:(PaymentPlan)->Unit,
-    onRecord:(PaymentPlan)->Unit,notifications: Boolean) {
-    val pending=plan.status=="pending";val overdue=pending&&plan.dueAt<System.currentTimeMillis()
+    onRecord:(PaymentPlan)->Unit,notifications: Boolean,today: LocalDate) {
+    val pending = plan.status == "pending"
+    val zone = ZoneId.of(plan.zoneId)
+    val overdue = pending && plan.dueDate.isBefore(today)
     Panel {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(plan.name,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
@@ -235,11 +236,23 @@ fun formatDue(at: Long) = DateTimeFormatter.ofPattern("MM-dd HH:mm").format(Inst
         Money(plan.amountCents,Modifier.fillMaxWidth(),size=28)
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Outlined.Schedule,null,Modifier.size(16.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            Subtitle("${formatDue(plan.dueAt)} 到期 · ${ZoneId.systemDefault().id}")
+            Subtitle("${plan.dueDate} 到期")
         }
         if(pending) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("到期提醒",style=MaterialTheme.typography.bodyMedium);Subtitle(when { !plan.reminderEnabled->"此项目提醒已关闭";!notifications->"缴费通知未开启";plan.notifiedRevision==plan.revision->"已发送系统通知";else->"提醒已安排" }) }
+                Column(Modifier.weight(1f)) {
+                    Text("到期提醒", style = MaterialTheme.typography.bodyMedium)
+                    if (plan.reminderEnabled) {
+                        val reminder = Instant.ofEpochMilli(plan.scheduledReminderAt).atZone(zone)
+                        Subtitle(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(reminder))
+                    }
+                    Subtitle(when {
+                        !plan.reminderEnabled -> "此计划提醒已关闭"
+                        !notifications -> "缴费计划通知未开启"
+                        plan.notifiedRevision == plan.revision -> "已发送系统通知"
+                        else -> "提醒已安排"
+                    })
+                }
                 Switch(plan.reminderEnabled,{onChange(plan.copy(reminderEnabled=it))})
             }
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -247,7 +260,7 @@ fun formatDue(at: Long) = DateTimeFormatter.ofPattern("MM-dd HH:mm").format(Inst
                 OutlinedButton({onEdit(plan)},Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) {Text("管理计划")}
             }
         } else {
-            Subtitle("此项目提醒已撤销")
+            Subtitle("此计划提醒已撤销")
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({onEdit(plan)},Modifier.weight(1f)) {Text("查看计划")}
                 if(plan.status=="paid") TextButton({onRecord(plan)},Modifier.weight(1f)) {Text("另记一笔")}

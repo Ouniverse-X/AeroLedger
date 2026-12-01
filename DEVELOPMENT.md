@@ -121,7 +121,7 @@ adb exec-out run-as cn.edu.buaa.ledger cat files/corpus/ocr-results.json
 
 ### Category and transaction-time regression
 
-当前数据库版本3，生产数据库必须注册MIGRATION_1_2和MIGRATION_2_3。类别代码保持稳定，旧CSV类别显示名在导入边界归一化。导出九列CSV，导入接受六列、七列及九列表头；自填分类仅限其他，最多20字；可选时间HH:mm与ZoneId成对保存。
+当前数据库版本4，生产数据库注册1→2→3→4的迁移链。版本4为缴费计划增加独立的提醒时间。类别代码保持稳定，旧CSV类别显示名在导入边界归一化。导出九列CSV，导入接受六列、七列及九列表头；自填分类仅限其他，最多20字；可选时间HH:mm与ZoneId成对保存。
 
 `CategoryMigrationTests`从真实版本1和2表结构迁移至当前版本并由Room验证；`EntryDatesTest`覆盖当月、历史补账及跨年月份；`EntryFlowUiTests`覆盖首页月份边界及自填分类、时间开关与保存。项目原有Espresso版本在API37模拟器上因InputManager.getInstance移除无法初始化；界面测试应使用API35兼容设备，不将测试包编译成功计为界面验收通过。
 

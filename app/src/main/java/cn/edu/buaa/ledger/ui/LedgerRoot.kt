@@ -54,6 +54,8 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
     SETTINGS("设置", Icons.Outlined.Settings)
 }
 
+private const val ADD_PAYMENT_PLAN = "添加缴费计划"
+
 @Composable private fun LedgerBottomBar(selected: Destination, ready: Boolean, onSelect: (Destination)->Unit, onRecord: ()->Unit) {
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().padding(top=18.dp).background(MaterialTheme.colorScheme.surface))
@@ -90,15 +92,26 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
     val theme = settings.mode
     val themeColor = settings.color
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
-    fun backPage() { settingsPage=when(settingsPage) {
-        "导出账目", "导入账目", "导入结果" -> "数据导入与导出"
-        "无法导入的账目", "跳过的账目" -> "导入账目"
-        "预览账目" -> "导出账目"
-        "数据与隐私" -> "关于"
-        else -> null
-    } }
-    BackHandler(settingsPage != null) { backPage() }
+    val pageStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    fun closeNewPlan() {
+        pageStateHolder.removeState(ADD_PAYMENT_PLAN)
+        settingsPage = null
+    }
+    fun backPage() {
+        if (settingsPage == ADD_PAYMENT_PLAN) {
+            if (!busy) closeNewPlan()
+            return
+        }
+        settingsPage = when (settingsPage) {
+            "导出账目", "导入账目", "导入结果" -> "数据导入与导出"
+            "无法导入的账目", "跳过的账目" -> "导入账目"
+            "预览账目" -> "导出账目"
+            "数据与隐私" -> "关于"
+            else -> null
+        }
+    }
+    BackHandler(settingsPage != null) { backPage() }
     val startupError by vm.startupError.collectAsStateWithLifecycle()
     val preview by vm.importPreview.collectAsStateWithLifecycle()
     val importOutcome by vm.importOutcome.collectAsStateWithLifecycle()
@@ -184,7 +197,9 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
             topBar={
                 Surface(color=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) {
                     Box(Modifier.fillMaxWidth().statusBarsPadding().height(if(landscape)44.dp else 56.dp),contentAlignment=Alignment.Center) {
-                        if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) { Icon(Icons.Outlined.ArrowBack,"返回设置") }
+                        if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) {
+                            Icon(Icons.Outlined.ArrowBack, if (settingsPage == ADD_PAYMENT_PLAN) "返回计划" else "返回设置")
+                        }
                         Text(settingsPage ?: tab.title,style=MaterialTheme.typography.titleLarge)
                     }
                 }
@@ -207,7 +222,6 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                     }
                 }
               Box(Modifier.weight(1f).fillMaxHeight()) {
-                val pageStateHolder=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 AnimatedContent(
                     targetState=settingsPage,
                     modifier=Modifier.fillMaxSize(),
@@ -232,6 +246,7 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                     page=="管理权限"->PermissionsScreen(::notifyPermission)
                     page=="关于"->AboutScreen {settingsPage="数据与隐私"}
                     page=="数据与隐私"->DataPrivacyScreen()
+                    page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { vm.savePlan(it, ::closeNewPlan) }
                     page=="数据导入与导出"->DataTransferScreen(busy||!data.ready,{vm.importPreview.value=null;settingsPage="导入账目"},{settingsPage="导出账目"})
                     page=="导出账目"->ExportSelectionScreen(data.entries,busy||!data.ready,{vm.exportPreview=it;settingsPage="预览账目"},::export)
                     page=="预览账目"->ExportPreviewScreen(vm.exportPreview)
@@ -260,7 +275,7 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                         {sheet="budget"},{tab=Destination.PLANS})
                     tab==Destination.STATISTICS->StatisticsScreen(data,filter,::change,{change(it);tab=Destination.BILLS},{sheet="review"})
                     tab==Destination.PLANS->PaymentsScreen(data,notifications,::notifyPermission,{sheet="plan:${it.id}"},{vm.savePlan(it)},
-                        {sheet="record-plan:${it.id}"},{sheet="plan:new"})
+                        {sheet="record-plan:${it.id}"},{settingsPage=ADD_PAYMENT_PLAN})
                 }
                 }
                 }
@@ -284,7 +299,8 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                             raw=if(route=="parsed")rawText else "",parsed=if(route=="parsed")CampusParser.parse(rawText,LocalDate.now()) else null,prefill=plan)
                     }
                     route=="budget"->BudgetEditor(filter.month,data.budget(filter.month),busy){vm.setBudget(filter.month,it,close)}
-                    route.startsWith("plan:")->PaymentEditor(data.plans.firstOrNull{it.id.toString()==route.substringAfter(':')},busy){vm.savePlan(it,close)}
+                    route.startsWith("plan:")->data.plans.firstOrNull { it.id.toString() == route.substringAfter(':') }
+                        ?.let { plan -> PaymentEditor(plan, busy) { vm.savePlan(it, close) } }
                     route=="review"->ReviewEditor(filter.month,data,busy,{vm.saveReview(it,close)},{code->change(filter.copy(day=null,category=code,type=if(code==null)null else "expense"));tab=Destination.BILLS;close()})
                     route=="text"->TextEntrySheet(rawText,{rawText=it}){keyboard?.hide();sheet="parsed"}
                 }

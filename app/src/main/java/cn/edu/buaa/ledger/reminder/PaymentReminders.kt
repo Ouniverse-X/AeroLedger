@@ -19,7 +19,7 @@ object PaymentReminders {
     private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     fun createChannel(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "校园缴费提醒", NotificationManager.IMPORTANCE_HIGH).apply { description = "到期提醒待缴项目，不自动记账" })
+            NotificationChannel(CHANNEL, "缴费计划提醒", NotificationManager.IMPORTANCE_HIGH).apply { description = "待缴计划的到期提醒" })
     }
     fun allowed(context: Context) = NotificationAccess.allowed(context, CHANNEL)
     private fun alarmIntent(context: Context, id: Long, revision: Long = 0): PendingIntent {
@@ -35,7 +35,7 @@ object PaymentReminders {
         cancel(context, plan.id)
         if (!plan.needsReminder || !allowed(context)) return
         val manager = context.getSystemService(AlarmManager::class.java)
-        val time = maxOf(plan.dueAt, System.currentTimeMillis() + 1500)
+        val time = maxOf(plan.scheduledReminderAt, System.currentTimeMillis() + 1500)
         val pending = alarmIntent(context, plan.id, plan.revision)
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pending)
     }
@@ -57,12 +57,12 @@ object PaymentReminders {
         return repo.paymentMutex.withLock {
             val plan = repo.dao.plan(id) ?: return@withLock false
             if (plan.revision != revision || !plan.needsReminder || !allowed(context)) return@withLock false
-            if (plan.dueAt > System.currentTimeMillis()) { schedule(context, plan); return@withLock false }
+            if (plan.scheduledReminderAt > System.currentTimeMillis()) { schedule(context, plan); return@withLock false }
             val open = Intent(context, MainActivity::class.java).setData(Uri.parse("buaa-ledger://open/$id"))
                 .putExtra("open_plan", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("缴费到期 · ${plan.name}").setContentText("待缴 ¥${plan.amountCents.money()} · 点击查看计划")
+                .setContentTitle("缴费计划提醒 · ${plan.name}").setContentText("待缴金额 ¥${plan.amountCents.money()} · 点击查看计划")
                 .setContentIntent(tap).setAutoCancel(true).build()
             try {
                 context.getSystemService(NotificationManager::class.java).notify("payment-$id", 1, notification)

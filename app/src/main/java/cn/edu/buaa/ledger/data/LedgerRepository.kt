@@ -47,11 +47,12 @@ class LedgerRepository(val context: Context, val database: LedgerDatabase) {
     }
 
     suspend fun savePlan(plan: PaymentPlan): Long = paymentMutex.withLock {
-        require(plan.name.isNotBlank() && plan.name.length <= 40) { "项目名称需为 1～40 字" }
+        require(plan.name.isNotBlank() && plan.name.length <= 40) { "缴费计划名称需为 1～40 字" }
         require(plan.amountCents in 1..LedgerRules.MAX_CENTS) { "金额超出范围" }
         require(plan.status in listOf("pending", "paid", "cancelled"))
         val old = if (plan.id == 0L) null else dao.plan(plan.id)
-        val changed = old == null || old.dueAt != plan.dueAt || old.reminderEnabled != plan.reminderEnabled || old.status != plan.status
+        val changed = old == null || old.scheduledReminderAt != plan.scheduledReminderAt ||
+            old.reminderEnabled != plan.reminderEnabled || old.status != plan.status
         val next = plan.copy(name = plan.name.trim(), revision = if (changed) (old?.revision ?: 0) + 1 else old!!.revision,
             notifiedRevision = if (changed) 0 else old!!.notifiedRevision)
         val id = if (old == null) dao.insertPlan(next.copy(id = 0)) else { dao.updatePlan(next); next.id }
@@ -147,7 +148,9 @@ class LedgerRepository(val context: Context, val database: LedgerDatabase) {
     companion object {
         fun create(context: Context): LedgerRepository {
             val app = context.applicationContext
-            val db = Room.databaseBuilder(app, LedgerDatabase::class.java, "campus-ledger-v2.db").addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3).build()
+            val db = Room.databaseBuilder(app, LedgerDatabase::class.java, "campus-ledger-v2.db")
+                .addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3, LedgerDatabase.MIGRATION_3_4)
+                .build()
             return LedgerRepository(app, db)
         }
     }
