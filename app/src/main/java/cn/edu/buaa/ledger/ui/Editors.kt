@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,13 +27,17 @@ import cn.edu.buaa.ledger.ui.components.*
 import java.time.*
 import java.util.UUID
 
-@Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String,onAction:()->Unit,content:@Composable ColumnScope.()->Unit) {
+@Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String,onAction:()->Unit,
+    footer: (@Composable () -> Unit)? = null, content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(horizontal=20.dp)) {
         if (title.isNotBlank()) Text(title,style=MaterialTheme.typography.headlineSmall)
         if(subtitle.isNotBlank()) { Spacer(Modifier.height(5.dp));Subtitle(subtitle) }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
-        Spacer(Modifier.height(12.dp));PrimaryButton(action,busy=busy,onClick=onAction);Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton(action,busy=busy,onClick=onAction)
+        footer?.invoke()
+        Spacer(Modifier.height(18.dp))
     }
 }
 
@@ -161,7 +166,7 @@ import java.util.UUID
 @Composable
 fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Unit) {
     val zone = plan?.let { ZoneId.of(it.zoneId) } ?: ZoneId.systemDefault()
-    val initialDue = plan?.dueDate ?: LocalDate.now(zone).plusDays(1)
+    val initialDue = plan?.dueDate ?: LocalDate.now(zone)
     val initialReminder = plan?.let { Instant.ofEpochMilli(it.scheduledReminderAt).atZone(zone) }
     val defaultTime = LocalTime.of(9, 0)
     var name by rememberSaveable { mutableStateOf(plan?.name.orEmpty()) }
@@ -194,6 +199,20 @@ fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Un
         subtitle = "",
         busy = busy,
         action = if (plan == null) "添加计划" else "保存计划",
+        footer = if (plan?.status == "pending") {
+            {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { confirmCancel = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = !busy,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) { Text("取消此缴费计划") }
+            }
+        } else null,
         onAction = {
             try {
                 require(name.isNotBlank()) { "请填写缴费计划名称" }
@@ -256,11 +275,6 @@ fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Un
             }
         }
         FieldError(error)
-        if (plan?.status == "pending") {
-            TextButton({ confirmCancel = true }, Modifier.fillMaxWidth(), enabled = !busy) {
-                Text("取消此缴费计划", color = MaterialTheme.colorScheme.error)
-            }
-        }
     }
 }
 

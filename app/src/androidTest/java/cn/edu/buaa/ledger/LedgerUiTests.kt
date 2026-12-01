@@ -29,6 +29,8 @@ class LedgerUiTests {
         try {
             compose.onNodeWithTag("nav-PLANS").performClick()
             compose.onNodeWithText("添加计划").performClick()
+            compose.onNodeWithText("到期日期").performScrollTo()
+                .assertTextContains(java.time.LocalDate.now().toString())
             compose.onNodeWithText("缴费计划名称").performTextInput(name)
             compose.onNodeWithText("金额（元）").performTextInput("12.50")
             compose.onNodeWithText("到期日期").performScrollTo().performTextReplacement(due.toString())
@@ -51,6 +53,15 @@ class LedgerUiTests {
                 java.time.Instant.ofEpochMilli(saved.scheduledReminderAt)
                     .atZone(java.time.ZoneId.of(saved.zoneId)).toLocalDateTime()
             )
+            if (!cn.edu.buaa.ledger.reminder.PaymentReminders.allowed(app)) {
+                compose.onNodeWithText("开启缴费计划通知").assertIsDisplayed()
+                compose.onNodeWithText("您暂未开启对应的通知权限，届时您可能无法正常收到到期提醒")
+                    .assertIsDisplayed()
+                compose.onNodeWithText("稍后").performClick()
+                compose.onNodeWithText("开启缴费计划通知").assertDoesNotExist()
+            } else {
+                compose.onNodeWithText("开启缴费计划通知").assertDoesNotExist()
+            }
         } finally {
             runBlocking {
                 app.repository.dao.plans().filter { it.name == name }.forEach {

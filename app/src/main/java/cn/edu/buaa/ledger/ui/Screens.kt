@@ -210,7 +210,6 @@ import java.time.format.DateTimeFormatter
     val pending=data.plans.filter {it.status=="pending"}.sortedBy{it.dueAt}
     val history=data.plans.filter {it.status!="pending"}.sortedByDescending {it.dueAt}
     confirm?.let { plan -> AlertDialog(onDismissRequest={confirm=null},icon={Icon(Icons.Outlined.TaskAlt,null)},title={Text("确认已经缴费？")},
-        text={Text("${plan.name} · ¥${plan.amountCents.money()}\n将撤销提醒，不自动生成账目。如需记账，可点击“另记一笔”。")},
         confirmButton={TextButton({onChange(plan.copy(status="paid"));confirm=null}){Text("标记已缴")}},dismissButton={TextButton({confirm=null}){Text("返回")}}) }
     LazyColumn(contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) { Text("待缴计划 · ${pending.size} 项",style=MaterialTheme.typography.titleMedium);TextButton(onAdd) { Icon(Icons.Outlined.Add,null,Modifier.size(18.dp));Text("添加计划") } } }

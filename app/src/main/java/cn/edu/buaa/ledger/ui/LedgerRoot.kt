@@ -55,6 +55,7 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
 }
 
 private const val ADD_PAYMENT_PLAN = "添加缴费计划"
+private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
 
 @Composable private fun LedgerBottomBar(selected: Destination, ready: Boolean, onSelect: (Destination)->Unit, onRecord: ()->Unit) {
     Box(Modifier.fillMaxWidth()) {
@@ -139,6 +140,31 @@ private const val ADD_PAYMENT_PLAN = "添加缴费计划"
     val landscape=config.screenWidthDp>config.screenHeightDp && config.screenHeightDp<500
     val keyboard=LocalSoftwareKeyboardController.current
     var notifications by remember {mutableStateOf(PaymentReminders.allowed(context))}
+    var showPlanNotificationPrompt by rememberSaveable { mutableStateOf(false) }
+    val planNotificationSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        notifications = PaymentReminders.allowed(context)
+        if (notifications) {
+            vm.restoreReminders()
+            vm.messages.tryEmit(PLAN_NOTIFICATIONS_ENABLED)
+        }
+    }
+    fun enablePlanNotifications() {
+        showPlanNotificationPrompt = false
+        if (PaymentReminders.allowed(context)) {
+            notifications = true
+            vm.restoreReminders()
+            vm.messages.tryEmit(PLAN_NOTIFICATIONS_ENABLED)
+            return
+        }
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val intent = if (manager.areNotificationsEnabled()) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, PaymentReminders.CHANNEL)
+        } else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        runCatching { planNotificationSettings.launch(intent) }
+            .onFailure { vm.messages.tryEmit("请在系统设置中开启缴费计划通知") }
+    }
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_RESUME){
@@ -205,7 +231,13 @@ private const val ADD_PAYMENT_PLAN = "添加缴费计划"
                 }
             },
             bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,data.ready,{tab=it},{sheet="entry:new"})},
-            snackbarHost={SnackbarHost(snack)}
+            snackbarHost = {
+                SnackbarHost(snack) { data ->
+                    if (data.visuals.message == PLAN_NOTIFICATIONS_ENABLED) {
+                        Snackbar(data, containerColor = Color.Black, contentColor = Color.White)
+                    } else Snackbar(data)
+                }
+            }
         ) {padding->
             // Let page content extend behind the raised button instead of reserving a blank strip.
             val contentBottom=(padding.calculateBottomPadding()-if(landscape||settingsPage!=null)0.dp else 18.dp).coerceAtLeast(0.dp)
@@ -246,7 +278,13 @@ private const val ADD_PAYMENT_PLAN = "添加缴费计划"
                     page=="管理权限"->PermissionsScreen(::notifyPermission)
                     page=="关于"->AboutScreen {settingsPage="数据与隐私"}
                     page=="数据与隐私"->DataPrivacyScreen()
-                    page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { vm.savePlan(it, ::closeNewPlan) }
+                    page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { plan ->
+                        vm.savePlan(plan) {
+                            closeNewPlan()
+                            notifications = PaymentReminders.allowed(context)
+                            showPlanNotificationPrompt = plan.reminderEnabled && !notifications
+                        }
+                    }
                     page=="数据导入与导出"->DataTransferScreen(busy||!data.ready,{vm.importPreview.value=null;settingsPage="导入账目"},{settingsPage="导出账目"})
                     page=="导出账目"->ExportSelectionScreen(data.entries,busy||!data.ready,{vm.exportPreview=it;settingsPage="预览账目"},::export)
                     page=="预览账目"->ExportPreviewScreen(vm.exportPreview)
@@ -282,6 +320,19 @@ private const val ADD_PAYMENT_PLAN = "添加缴费计划"
                 if(busy&&sheet==null)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
               }
             }
+        }
+        if (showPlanNotificationPrompt && !notifications) {
+            AlertDialog(
+                onDismissRequest = { showPlanNotificationPrompt = false },
+                title = { Text("开启缴费计划通知") },
+                text = { Text("您暂未开启对应的通知权限，届时您可能无法正常收到到期提醒") },
+                confirmButton = {
+                    TextButton(onClick = ::enablePlanNotifications) { Text("开启通知", fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showPlanNotificationPrompt = false }) { Text("稍后") }
+                }
+            )
         }
         val activeSheet = sheet
         if(activeSheet!=null&&data.ready) ModalBottomSheet(onDismissRequest={if(!busy)sheet=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),

@@ -69,11 +69,9 @@ class LedgerViewModel(application: Application, private val saved: SavedStateHan
     fun savePlan(plan: PaymentPlan, done: () -> Unit = {}) = task {
         repository.savePlan(plan)
         done()
-        messages.emit(when {
-            plan.id == 0L -> "已添加待缴计划"
-            plan.status == "paid" -> "计划已标记为已缴，提醒已撤销"
-            else -> "缴费计划已保存"
-        })
+        if (plan.status != "paid") messages.emit(
+            if (plan.id == 0L) "已添加待缴计划" else "缴费计划已保存"
+        )
     }
     fun restoreReminders() { viewModelScope.launch { try { PaymentReminders.restore(app) } catch(e: Exception) { messages.emit("提醒恢复失败，请重新打开应用重试") } } }
     fun saveReview(review: ReviewEntity, done: () -> Unit) = task { repository.dao.saveReview(review); messages.emit("回顾已保存"); done() }
