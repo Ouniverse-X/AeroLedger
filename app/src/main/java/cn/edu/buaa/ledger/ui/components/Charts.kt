@@ -135,8 +135,8 @@ fun MonthlyTrend(
     Panel {
         Text("月度收支趋势", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (type != "expense") ChartLegend("收入", income)
             if (type != "income") ChartLegend("支出", expense)
+            if (type != "expense") ChartLegend("收入", income)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val axisWidth = 46.dp
@@ -173,7 +173,7 @@ fun MonthlyTrend(
                                 contentDescription = when (type) {
                                     "income" -> "$month 收入 ${totals.income.money()} 元"
                                     "expense" -> "$month 支出 ${totals.expense.money()} 元"
-                                    else -> "$month 收入 ${totals.income.money()} 元，支出 ${totals.expense.money()} 元"
+                                    else -> "$month 支出 ${totals.expense.money()} 元，收入 ${totals.income.money()} 元"
                                 }
                             },
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -193,10 +193,10 @@ fun MonthlyTrend(
                                 val center = size.width / 2
                                 if (type == null) {
                                     val width = size.width * .21f
-                                    val barTop = y(totals.income)
-                                    drawRect(income, Offset(center - width - 2.dp.toPx(), barTop), Size(width, bottom - barTop))
                                     val expenseTop = y(totals.expense)
-                                    drawRect(expense, Offset(center + 2.dp.toPx(), expenseTop), Size(width, bottom - expenseTop))
+                                    drawRect(expense, Offset(center - width - 2.dp.toPx(), expenseTop), Size(width, bottom - expenseTop))
+                                    val incomeTop = y(totals.income)
+                                    drawRect(income, Offset(center + 2.dp.toPx(), incomeTop), Size(width, bottom - incomeTop))
                                 } else {
                                     val point = Offset(center, y(value(totals)))
                                     values.getOrNull(index - 1)?.let { previous ->
@@ -222,13 +222,13 @@ fun MonthlyTrend(
             TextButton({ onDetails(months[selected]) }) { Text("查看明细") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (type != "expense") Column(Modifier.weight(1f)) {
-                Subtitle("收入")
-                Money(values[selected].income, size = 20, color = income)
-            }
             if (type != "income") Column(Modifier.weight(1f)) {
                 Subtitle("支出")
                 Money(values[selected].expense, size = 20, color = expense)
+            }
+            if (type != "expense") Column(Modifier.weight(1f)) {
+                Subtitle("收入")
+                Money(values[selected].income, size = 20, color = income)
             }
         }
     }

@@ -445,7 +445,7 @@ fun StatisticsScreen(
         if (trend) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(null to "全部收支", "income" to "收入", "expense" to "支出").forEach { (type, label) ->
+                    listOf(null to "全部收支", "expense" to "支出", "income" to "收入").forEach { (type, label) ->
                         LedgerChip(trendType == type, { trendType = type }, label = { Text(label) })
                     }
                 }
