@@ -1,5 +1,7 @@
 package cn.edu.buaa.ledger.ui
 
+import android.media.AudioAttributes
+import android.media.SoundPool
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -24,10 +26,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.edu.buaa.ledger.R
 import kotlin.math.sin
 
@@ -40,16 +46,52 @@ private const val HoldDuration = 3000
 private const val ExitDuration = 850
 private const val ExitStart = CampusFadeEnd + HoldDuration
 private const val StartupDuration = ExitStart + ExitDuration
+private const val WritingVolume = .32f
 private val EntryWidths = listOf(43f, 36f, 29f)
 
 @Composable
 internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(ready) {
-        if (ready) {
-            progress.animateTo(StartupDuration.toFloat(), tween(StartupDuration, easing = LinearEasing))
-            onFinished()
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(ready, lifecycle) {
+        if (!ready) return@LaunchedEffect
+
+        val sounds = SoundPool.Builder()
+            .setMaxStreams(1)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build())
+            .build()
+        var loaded = false
+        var stream = 0
+        val pauseObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && stream != 0) {
+                sounds.stop(stream)
+                stream = 0
+            }
         }
+        try {
+            sounds.setOnLoadCompleteListener { _, _, status -> loaded = status == 0 }
+            val stroke = sounds.load(context, R.raw.startup_pen_stroke, 1)
+            lifecycle.addObserver(pauseObserver)
+            var nextRow = 0
+            progress.animateTo(StartupDuration.toFloat(), tween(StartupDuration, easing = LinearEasing)) {
+                while (nextRow < EntryWidths.size && value >= strokeStart(nextRow)) {
+                    if (value < strokeStart(nextRow) + StrokeDuration && loaded &&
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    ) {
+                        stream = sounds.play(stroke, WritingVolume, WritingVolume, 1, 0, 1f)
+                    }
+                    nextRow++
+                }
+            }
+        } finally {
+            lifecycle.removeObserver(pauseObserver)
+            sounds.release()
+        }
+        onFinished()
     }
 
     val colors = MaterialTheme.colorScheme
@@ -87,7 +129,7 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
                     drawLine(colors.onPrimary, Offset(30f, 28f), Offset(30f, 85f),
                         strokeWidth = 2f, cap = StrokeCap.Round, alpha = book * .65f)
                     for ((index, width) in EntryWidths.withIndex()) {
-                        val rowStart = WritingStart + index * RowDuration
+                        val rowStart = strokeStart(index)
                         val ink = ((time - rowStart) / StrokeDuration).coerceIn(0f, 1f)
                         val y = 38f + index * 17f
                         if (ink > 0f) {
@@ -123,6 +165,8 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
         }
     }
 }
+
+private fun strokeStart(index: Int): Float = WritingStart + index * RowDuration
 
 private fun reveal(time: Float, start: Float, end: Float): Float =
     FastOutSlowInEasing.transform(((time - start) / (end - start)).coerceIn(0f, 1f))
