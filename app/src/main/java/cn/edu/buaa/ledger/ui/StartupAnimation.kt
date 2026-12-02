@@ -31,9 +31,13 @@ import androidx.compose.ui.unit.sp
 import cn.edu.buaa.ledger.R
 import kotlin.math.sin
 
-private const val CampusFadeEnd = 1900
-private const val HoldDuration = 1500
-private const val ExitDuration = 650
+private const val WritingStart = 360f
+private const val StrokeDuration = 150f
+private const val RowTransitionDuration = 50f
+private const val RowDuration = StrokeDuration + RowTransitionDuration
+private const val CampusFadeEnd = 2400
+private const val HoldDuration = 3000
+private const val ExitDuration = 850
 private const val ExitStart = CampusFadeEnd + HoldDuration
 private const val StartupDuration = ExitStart + ExitDuration
 private val EntryWidths = listOf(43f, 36f, 29f)
@@ -62,7 +66,7 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
             contentDescription = null,
             modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 540.dp).fillMaxWidth()
                 .aspectRatio(2f)
-                .graphicsLayer { alpha = .45f * reveal(progress.value, 1330f, CampusFadeEnd.toFloat()) },
+                .graphicsLayer { alpha = .45f * reveal(progress.value, 1650f, CampusFadeEnd.toFloat()) },
             colorFilter = ColorFilter.tint(colors.onPrimaryContainer)
         )
         Column(
@@ -72,8 +76,8 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
         ) {
             Canvas(Modifier.size(142.dp, 112.dp)) {
                 val time = progress.value
-                val book = reveal(time, 0f, 220f)
-                val pen = reveal(time, 185f, 290f) * (1f - reveal(time, 750f, 870f))
+                val book = reveal(time, 0f, 280f)
+                val pen = reveal(time, 230f, WritingStart) * (1f - reveal(time, 940f, 1100f))
                 val unit = size.width / 142f
                 scale(unit, unit, pivot = Offset.Zero) {
                     drawRoundRect(colors.primary, Offset(25f, 9f), Size(82f, 94f),
@@ -83,8 +87,8 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
                     drawLine(colors.onPrimary, Offset(30f, 28f), Offset(30f, 85f),
                         strokeWidth = 2f, cap = StrokeCap.Round, alpha = book * .65f)
                     for ((index, width) in EntryWidths.withIndex()) {
-                        val rowStart = 290f + index * 155f
-                        val ink = ((time - rowStart) / 115f).coerceIn(0f, 1f)
+                        val rowStart = WritingStart + index * RowDuration
+                        val ink = ((time - rowStart) / StrokeDuration).coerceIn(0f, 1f)
                         val y = 38f + index * 17f
                         if (ink > 0f) {
                             drawLine(colors.primary, Offset(47f, y), Offset(47f + width * ink, y),
@@ -92,11 +96,11 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
                         }
                     }
                     if (pen > 0f) {
-                        val writing = (time - 290f).coerceAtLeast(0f)
-                        val row = (writing / 155f).toInt().coerceAtMost(EntryWidths.lastIndex)
-                        val elapsed = writing - row * 155f
-                        val ink = (elapsed / 115f).coerceIn(0f, 1f)
-                        val lift = ((elapsed - 115f) / 40f).coerceIn(0f, 1f)
+                        val writing = (time - WritingStart).coerceAtLeast(0f)
+                        val row = (writing / RowDuration).toInt().coerceAtMost(EntryWidths.lastIndex)
+                        val elapsed = writing - row * RowDuration
+                        val ink = (elapsed / StrokeDuration).coerceIn(0f, 1f)
+                        val lift = ((elapsed - StrokeDuration) / RowTransitionDuration).coerceIn(0f, 1f)
                         val nextRow = if (row < EntryWidths.lastIndex) lift else 0f
                         val x = 47f + EntryWidths[row] * ink * (1f - nextRow)
                         val y = 38f + row * 17f + 17f * nextRow -
@@ -111,9 +115,9 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
                     }
                 }
             }
-            Text("航小账", Modifier.graphicsLayer { alpha = reveal(progress.value, 810f, 1190f) },
+            Text("航小账", Modifier.graphicsLayer { alpha = reveal(progress.value, 1030f, 1510f) },
                 color = colors.onBackground, fontSize = 30.sp, style = MaterialTheme.typography.displayLarge)
-            Text("Every cent make sense.", Modifier.graphicsLayer { alpha = reveal(progress.value, 1060f, 1500f) },
+            Text("Every cent make sense.", Modifier.graphicsLayer { alpha = reveal(progress.value, 1330f, 1880f) },
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center)
         }
