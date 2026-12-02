@@ -1,7 +1,5 @@
 package cn.edu.buaa.ledger.ui
 
-import android.media.AudioAttributes
-import android.media.SoundPool
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -26,14 +24,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.edu.buaa.ledger.R
 import kotlin.math.sin
 
@@ -46,52 +40,18 @@ private const val HoldDuration = 3000
 private const val ExitDuration = 850
 private const val ExitStart = CampusFadeEnd + HoldDuration
 private const val StartupDuration = ExitStart + ExitDuration
-private const val WritingVolume = .32f
+private const val CanvasWidth = 142f
+private const val BookWidth = 82f
 private val EntryWidths = listOf(43f, 36f, 29f)
 
 @Composable
 internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
     val progress = remember { Animatable(0f) }
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(ready, lifecycle) {
-        if (!ready) return@LaunchedEffect
-
-        val sounds = SoundPool.Builder()
-            .setMaxStreams(1)
-            .setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build())
-            .build()
-        var loaded = false
-        var stream = 0
-        val pauseObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE && stream != 0) {
-                sounds.stop(stream)
-                stream = 0
-            }
+    LaunchedEffect(ready) {
+        if (ready) {
+            progress.animateTo(StartupDuration.toFloat(), tween(StartupDuration, easing = LinearEasing))
+            onFinished()
         }
-        try {
-            sounds.setOnLoadCompleteListener { _, _, status -> loaded = status == 0 }
-            val stroke = sounds.load(context, R.raw.startup_pen_stroke, 1)
-            lifecycle.addObserver(pauseObserver)
-            var nextRow = 0
-            progress.animateTo(StartupDuration.toFloat(), tween(StartupDuration, easing = LinearEasing)) {
-                while (nextRow < EntryWidths.size && value >= strokeStart(nextRow)) {
-                    if (value < strokeStart(nextRow) + StrokeDuration && loaded &&
-                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    ) {
-                        stream = sounds.play(stroke, WritingVolume, WritingVolume, 1, 0, 1f)
-                    }
-                    nextRow++
-                }
-            }
-        } finally {
-            lifecycle.removeObserver(pauseObserver)
-            sounds.release()
-        }
-        onFinished()
     }
 
     val colors = MaterialTheme.colorScheme
@@ -116,24 +76,27 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Canvas(Modifier.size(142.dp, 112.dp)) {
+            Canvas(Modifier.size(CanvasWidth.dp, 112.dp)) {
                 val time = progress.value
                 val book = reveal(time, 0f, 280f)
                 val pen = reveal(time, 230f, WritingStart) * (1f - reveal(time, 940f, 1100f))
-                val unit = size.width / 142f
+                val unit = size.width / CanvasWidth
+                val bookLeft = (CanvasWidth - BookWidth) / 2f
+                val inkLeft = bookLeft + 22f
                 scale(unit, unit, pivot = Offset.Zero) {
-                    drawRoundRect(colors.primary, Offset(25f, 9f), Size(82f, 94f),
+                    drawRoundRect(colors.primary, Offset(bookLeft, 9f), Size(BookWidth, 94f),
                         CornerRadius(12f), alpha = book)
-                    drawRoundRect(colors.surface, Offset(36f, 16f), Size(64f, 80f),
+                    drawRoundRect(colors.surface, Offset(bookLeft + 11f, 16f), Size(64f, 80f),
                         CornerRadius(7f), alpha = book)
-                    drawLine(colors.onPrimary, Offset(30f, 28f), Offset(30f, 85f),
+                    val spineX = bookLeft + 5f
+                    drawLine(colors.onPrimary, Offset(spineX, 28f), Offset(spineX, 85f),
                         strokeWidth = 2f, cap = StrokeCap.Round, alpha = book * .65f)
                     for ((index, width) in EntryWidths.withIndex()) {
-                        val rowStart = strokeStart(index)
+                        val rowStart = WritingStart + index * RowDuration
                         val ink = ((time - rowStart) / StrokeDuration).coerceIn(0f, 1f)
                         val y = 38f + index * 17f
                         if (ink > 0f) {
-                            drawLine(colors.primary, Offset(47f, y), Offset(47f + width * ink, y),
+                            drawLine(colors.primary, Offset(inkLeft, y), Offset(inkLeft + width * ink, y),
                                 strokeWidth = 3f, cap = StrokeCap.Round)
                         }
                     }
@@ -144,7 +107,7 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
                         val ink = (elapsed / StrokeDuration).coerceIn(0f, 1f)
                         val lift = ((elapsed - StrokeDuration) / RowTransitionDuration).coerceIn(0f, 1f)
                         val nextRow = if (row < EntryWidths.lastIndex) lift else 0f
-                        val x = 47f + EntryWidths[row] * ink * (1f - nextRow)
+                        val x = inkLeft + EntryWidths[row] * ink * (1f - nextRow)
                         val y = 38f + row * 17f + 17f * nextRow -
                             6f * sin(lift * Math.PI).toFloat()
                         val tip = Offset(x, y)
@@ -165,8 +128,6 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
         }
     }
 }
-
-private fun strokeStart(index: Int): Float = WritingStart + index * RowDuration
 
 private fun reveal(time: Float, start: Float, end: Float): Float =
     FastOutSlowInEasing.transform(((time - start) / (end - start)).coerceIn(0f, 1f))
