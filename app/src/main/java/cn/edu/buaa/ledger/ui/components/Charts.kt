@@ -35,10 +35,7 @@ import kotlin.math.*
     LaunchedEffect(groups) { motion.snapTo(0f); motion.animateTo(1f,tween(350)) }
     val track = MaterialTheme.colorScheme.outlineVariant
     Panel {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-            Text("支出构成",style=MaterialTheme.typography.titleLarge)
-            Tag("${groups.size} 个类别")
-        }
+        Text("支出构成", style = MaterialTheme.typography.titleLarge)
         Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment=Alignment.Center) {
             Canvas(Modifier.size(225.dp).semantics {
                 contentDescription="支出分类图，合计${total.money()}元。"+groups.joinToString { "${categoryName(it.first)}${it.second.money()}元" }
@@ -71,11 +68,13 @@ import kotlin.math.*
                 Subtitle(selected?.let(::categoryName) ?: "分类支出合计")
                 Spacer(Modifier.height(7.dp))
                 Money(groups.firstOrNull { it.first==selected }?.second ?: total, size=27)
-                Spacer(Modifier.height(4.dp))
-                Text(if(selected!=null && total>0) "%.1f%%".format(Locale.CHINA,groups.first { it.first==selected }.second*100.0/total) else "点击分类查看",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                groups.firstOrNull { it.first == selected }?.let { (_, value) ->
+                    Spacer(Modifier.height(4.dp))
+                    Subtitle("%.1f%%".format(Locale.CHINA, value * 100.0 / total))
+                }
             }
         }
-        if(total==0L) Subtitle("当前范围暂无支出，收入不会计入支出占比。")
+        if (total == 0L) Subtitle("暂无支出")
         groups.forEach { (code,value) ->
             Surface(Modifier.fillMaxWidth().clickable { selected=if(selected==code) null else code },
                 color=if(selected==code) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,shape=RoundedCornerShape(12.dp)) {

@@ -120,18 +120,23 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val dark=theme=="dark"||theme=="system"&&isSystemInDarkTheme()
     LaunchedEffect(dark) {onDark(dark)}
     var tab by rememberSaveable {mutableStateOf(Destination.BILLS)}
-    var filter by remember {mutableStateOf(vm.filter)}
-    fun change(next:FilterSpec) {filter=next;vm.filter=next}
+    var filter by remember { mutableStateOf(vm.billsFilter) }
+    var statisticsFilter by remember { mutableStateOf(vm.statisticsFilter) }
+    fun change(next: FilterSpec) { filter = next; vm.billsFilter = next }
+    fun changeStatistics(next: FilterSpec) { statisticsFilter = next; vm.statisticsFilter = next }
     val today = rememberDeviceDate()
     var lastToday by remember { mutableStateOf(today) }
-    LaunchedEffect(today, tab) {
-        if (today != lastToday && filter.month == YearMonth.from(lastToday)) {
-            change(filter.copy(month=YearMonth.from(today),day=null))
+    LaunchedEffect(today) {
+        fun updated(current: FilterSpec): FilterSpec {
+            val currentMonth = YearMonth.from(today)
+            return if (current.month > currentMonth ||
+                (today != lastToday && current.day == null && current.month == YearMonth.from(lastToday))) {
+                current.copy(month = currentMonth, day = null)
+            } else current
         }
+        change(updated(filter))
+        changeStatistics(updated(statisticsFilter))
         lastToday = today
-        if (tab == Destination.BILLS && filter.month > YearMonth.from(today)) {
-            change(filter.copy(month=EntryDates.homeMonth(filter.month,today),day=null))
-        }
     }
     var sheet by rememberSaveable {mutableStateOf<String?>(null)}
     var rawText by rememberSaveable {mutableStateOf("")}
@@ -335,9 +340,10 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     }
                     page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"})
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
-                    tab==Destination.BILLS->BillsScreen(data,filter,::change,{sheet="entry:${it.id}"},{tab=Destination.SETTINGS;settingsPage="数据导入与导出"},{sheet="text"},
-                        {sheet="budget"},{tab=Destination.PLANS})
-                    tab==Destination.STATISTICS->StatisticsScreen(data,filter,::change,{change(it);tab=Destination.BILLS},{sheet="review"})
+                    tab==Destination.BILLS->BillsScreen(data,filter,::change,{sheet="entry:${it.id}"},
+                        {sheet="text"},{sheet="budget"})
+                    tab==Destination.STATISTICS->StatisticsScreen(data,statisticsFilter,::changeStatistics,
+                        {change(it);tab=Destination.BILLS},{sheet="review"})
                     tab==Destination.PLANS->PaymentsScreen(data, busy,
                         { settingsPage = "$PLAN_DETAILS_PREFIX${it.id}" },
                         { plan, action -> applyPlanAction(plan, action) },
@@ -378,7 +384,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                             raw=if(route=="parsed")rawText else "",parsed=if(route=="parsed")CampusParser.parse(rawText,LocalDate.now()) else null,prefill=plan)
                     }
                     route=="budget"->BudgetEditor(filter.month,data.budget(filter.month),busy){vm.setBudget(filter.month,it,close)}
-                    route=="review"->ReviewEditor(filter.month,data,busy,{vm.saveReview(it,close)},{code->change(filter.copy(day=null,category=code,type=if(code==null)null else "expense"));tab=Destination.BILLS;close()})
+                    route=="review"->ReviewEditor(statisticsFilter.month,data,busy,{vm.saveReview(it,close)},{code->change(statisticsFilter.copy(day=null,category=code,type=if(code==null)null else "expense"));tab=Destination.BILLS;close()})
                     route=="text"->TextEntrySheet(rawText,{rawText=it}){keyboard?.hide();sheet="parsed"}
                 }
             }

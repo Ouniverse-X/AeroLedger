@@ -12,17 +12,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.*
 import cn.edu.buaa.ledger.ui.components.*
-import cn.edu.buaa.ledger.ui.theme.LocalThemeColor
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -74,101 +71,147 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable fun Filters(filter: FilterSpec, change: (FilterSpec)->Unit, latestDate: LocalDate? = null) {
-    MonthPicker(filter,change,latestDate)
-    EntryFilters(filter,change)
+@Composable
+private fun FilterButton(filter: FilterSpec, today: LocalDate, onClick: () -> Unit) {
+    val active = filter != FilterSpec(YearMonth.from(today))
+    IconButton(onClick) {
+        BadgedBox(badge = { if (active) Badge() }) {
+            Icon(Icons.Outlined.FilterAlt, if (active) "筛选（已应用）" else "筛选")
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun EntryFilters(filter: FilterSpec, change: (FilterSpec)->Unit, latestDate: LocalDate? = null) {
-    val context=LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        LedgerChip(filter.day==null,{change(filter.copy(day=null))},label={Text("整月")},leadingIcon={Icon(Icons.Outlined.DateRange,null,Modifier.size(16.dp))})
-        LedgerChip(filter.day!=null,{
-            val day=filter.day ?: filter.month.atDay(1)
-            DatePickerDialog(context,{_,y,m,d->val date=LocalDate.of(y,m+1,d);change(filter.copy(month=YearMonth.from(date),day=date))},day.year,day.monthValue-1,day.dayOfMonth).apply { latestDate?.let { datePicker.maxDate=it.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() } }.show()
-        },label={Text(filter.day?.let{"${it.monthValue}月${it.dayOfMonth}日"}?:"按日")})
-        Box {
-            LedgerChip(filter.category!=null,{expanded=true},label={Text(filter.category?.let(::categoryName)?:"全部类别")},trailingIcon={Icon(Icons.Outlined.ExpandMore,null,Modifier.size(16.dp))})
-            DropdownMenu(expanded,{expanded=false}) {
-                DropdownMenuItem({Text("全部类别")},{change(filter.copy(category=null));expanded=false})
-                campusCategories.filter { filter.type==null||filter.type==it.type }.forEach { c ->
-                    DropdownMenuItem({Text("${if(c.type=="income")"收入" else "支出"} · ${c.name}")},{change(filter.copy(category=c.code));expanded=false},leadingIcon={Icon(categoryIcon(c.code),null)})
+@Composable
+private fun LedgerFilterDialog(
+    applied: FilterSpec,
+    today: LocalDate,
+    trend: Boolean,
+    onDismiss: () -> Unit,
+    onApply: (FilterSpec) -> Unit
+) {
+    val context = LocalContext.current
+    var month by rememberSaveable { mutableStateOf(applied.month.toString()) }
+    var day by rememberSaveable { mutableStateOf(applied.day?.toString()) }
+    var type by rememberSaveable { mutableStateOf(applied.type) }
+    var category by rememberSaveable { mutableStateOf(applied.category) }
+    val draft = FilterSpec(YearMonth.parse(month), day?.let(LocalDate::parse), type, category)
+    fun update(next: FilterSpec) {
+        month = next.month.toString()
+        day = next.day?.toString()
+        type = next.type
+        category = next.category
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("筛选") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (trend) "结束月份" else "日期", style = MaterialTheme.typography.titleSmall)
+                MonthPicker(draft, ::update, today)
+                if (!trend) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LedgerChip(day == null, { day = null }, label = { Text("整月") })
+                        LedgerChip(day != null, {
+                            val selected = draft.day ?: draft.month.atDay(1)
+                            DatePickerDialog(context, { _, y, m, d ->
+                                val date = LocalDate.of(y, m + 1, d)
+                                update(draft.copy(month = YearMonth.from(date), day = date))
+                            }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
+                                val zone = ZoneId.systemDefault()
+                                datePicker.minDate = LocalDate.of(1900, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+                                datePicker.maxDate = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                            }.show()
+                        }, label = { Text(draft.day?.toString() ?: "按日") })
+                    }
+                }
+                Text("收支类型", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(null to "全部收支", "expense" to "支出", "income" to "收入").forEach { (value, label) ->
+                        LedgerChip(type == value, {
+                            type = value
+                            if (value != null && campusCategories.none { it.code == category && it.type == value }) {
+                                category = null
+                            }
+                        }, label = { Text(label) })
+                    }
+                }
+                Text("类别", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LedgerChip(category == null, { category = null }, label = { Text("全部类别") })
+                    campusCategories.filter { type == null || type == it.type }.forEach { item ->
+                        val label = if (type == null && item.name == "其他") {
+                            if (item.type == "income") "其他收入" else "其他支出"
+                        } else item.name
+                        LedgerChip(category == item.code, { category = item.code }, label = { Text(label) })
+                    }
                 }
             }
-        }
-    }
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        listOf(null to "全部收支","expense" to "支出","income" to "收入").forEach { (type,name) ->
-            LedgerChip(filter.type==type,{change(filter.copy(type=type,category=if(type!=null && campusCategories.firstOrNull{it.code==filter.category}?.type!=type) null else filter.category))},label={Text(name)})
-        }
-    }
+        },
+        dismissButton = { TextButton({ update(FilterSpec(YearMonth.from(today))) }) { Text("重置") } },
+        confirmButton = { TextButton({ onApply(draft) }) { Text("应用") } }
+    )
 }
 
-@Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,onCsv:()->Unit,onText:()->Unit,
-    onBudget:()->Unit,onPlans:()->Unit) {
+private fun FilterSpec.scopeLabel(): String = listOfNotNull(
+    day?.toString(),
+    when (type) { "expense" -> "支出"; "income" -> "收入"; else -> null },
+    category?.let(::categoryName)
+).joinToString(" · ")
+
+@Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,onText:()->Unit,
+    onBudget:()->Unit) {
     val today=rememberDeviceDate()
-    val accent=LocalThemeColor.current
-    val monthTotal=data.monthEntries(filter.month).totals()
-    val compact=LocalConfiguration.current.screenHeightDp<500
-    val entries=filter.select(data.entries);val total=entries.totals()
-    var limit by rememberSaveable(filter) { mutableIntStateOf(50) }
+    val monthTotal = data.monthEntries(filter.month).totals()
+    val budget = data.budget(filter.month)
+    val remaining = budget - monthTotal.expense
+    val entries = filter.select(data.entries)
+    val total = entries.totals()
+    var limit by rememberSaveable(filter.month.toString(), filter.day?.toString(), filter.type, filter.category) {
+        mutableIntStateOf(50)
+    }
+    var showFilter by rememberSaveable { mutableStateOf(false) }
+    if (showFilter) LedgerFilterDialog(filter, today, false, { showFilter = false }) {
+        change(it)
+        showFilter = false
+    }
     LazyColumn(modifier=Modifier.testTag("bills-list"),contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { MonthPicker(filter,change,latestDate=today) }
         item {
-          Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-            Surface(modifier=if(compact)Modifier.weight(1f) else Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),color=Color.Transparent) {
-                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(accent.start,accent.end))).padding(if(compact)16.dp else 24.dp),verticalArrangement=Arrangement.spacedBy(if(compact)8.dp else 14.dp)) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text("本月支出",color=Color.White.copy(alpha=.85f),style=MaterialTheme.typography.bodyLarge)
-                        Icon(Icons.Outlined.FlightTakeoff,null,tint=Color.White.copy(alpha=.8f),modifier=Modifier.size(25.dp))
-                    }
-                    Money(monthTotal.expense,Modifier.fillMaxWidth(),size=if(compact)30 else 38,color=Color.White)
-                    if(!compact)Spacer(Modifier.height(4.dp))
-                    HorizontalDivider(color=Color.White.copy(alpha=.18f))
-                    Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                            Text("本月收入",color=Color.White.copy(alpha=.85f),style=MaterialTheme.typography.bodyMedium)
-                            Money(monthTotal.income,Modifier.fillMaxWidth(),size=22,color=Color.White)
-                        }
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                            Text("收支结余",color=Color.White.copy(alpha=.85f),style=MaterialTheme.typography.bodyMedium)
-                            Money(monthTotal.balance,Modifier.fillMaxWidth(),size=22,color=Color.White)
-                        }
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { MonthPicker(filter, change, today) }
+                FilterButton(filter, today) { showFilter = true }
             }
-            if(compact)Box(Modifier.weight(1f)){BudgetCard(data.budget(filter.month),monthTotal.expense,onBudget)}
-          }
         }
-        if(!compact)item { BudgetCard(data.budget(filter.month),monthTotal.expense,onBudget) }
-        val pending=data.plans.filter {it.status=="pending"}.sortedBy {it.dueAt}
-        if(pending.isNotEmpty()) item {
-            Panel(Modifier.clickable(onClick=onPlans)) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.NotificationsNone,null,tint=MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f)) { Text("${pending.size} 项待缴计划",style=MaterialTheme.typography.titleMedium); Subtitle("${pending.first().name} · ${pending.first().dueDate} 到期") }
-                    Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Panel {
+                Text("支出 ¥${monthTotal.expense.money()} · 收入 ¥${monthTotal.income.money()} · 结余 ¥${monthTotal.balance.money()}",
+                    style = MaterialTheme.typography.bodyMedium)
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().clickable(onClick = onBudget).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(when {
+                        budget == 0L -> "设置预算"
+                        remaining == 0L -> "预算已用完"
+                        remaining < 0L -> "已超支 ¥${(-remaining).money()}"
+                        else -> "预算剩余 ¥${remaining.money()}"
+                    }, Modifier.weight(1f), color = if (remaining < 0L && budget > 0L)
+                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    Icon(Icons.Outlined.ChevronRight, null)
                 }
             }
         }
-        item { Text("账单明细",style=MaterialTheme.typography.titleMedium) }
-        item { Column { EntryFilters(filter,change,latestDate=today) } }
-        item { Panel {
-            Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f)) { Subtitle("筛选支出");Money(total.expense,Modifier.fillMaxWidth(),size=23) }
-                Column(Modifier.weight(1f)) { Subtitle("筛选收入");Money(total.income,Modifier.fillMaxWidth(),size=23,color=MaterialTheme.colorScheme.secondary) }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("账单明细", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onText) { Text("文本记账") }
             }
-            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-            Subtitle("${filter.label} · ${entries.size} 笔 · 结余 ¥${total.balance.money()}")
-        } }
-        item { Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onText,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) { Icon(Icons.Outlined.AutoAwesome,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("文本记账") }
-            OutlinedButton(onCsv,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) { Icon(Icons.Outlined.ImportExport,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("导入导出") }
-        } }
-        if(entries.isEmpty()) item { EmptyState("暂无符合条件的账单","可调整筛选，或点击下方“记账”。") }
+            val scope = filter.scopeLabel()
+            if (scope.isNotEmpty()) {
+                Subtitle("$scope · ${entries.size} 笔 · 支 ¥${total.expense.money()} · 收 ¥${total.income.money()}")
+            }
+        }
+        if (entries.isEmpty()) item { EmptyState("暂无账单", "") }
         entries.take(limit).groupBy { it.dateEpochDay }.forEach { (date,rows) ->
             item(key="date-$date") {
                 val t=entries.filter {it.dateEpochDay==date}.totals()
@@ -185,20 +228,49 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@Composable fun StatisticsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onDetails:(FilterSpec)->Unit,onReview:()->Unit) {
-    val entries=filter.select(data.entries)
-    LazyColumn(contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        item { Column { Filters(filter,change) } }
-        item { Subtitle("分类图范围：${filter.label} · ${filter.category?.let(::categoryName)?:"全部类别"}") }
-        item { CategoryDonut(entries) {code->onDetails(filter.copy(category=code,type="expense"))} }
-        item { MonthlyTrend(data,filter) {m->onDetails(filter.copy(month=m,day=null))} }
-        item { Panel {
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=RoundedCornerShape(12.dp)) { Icon(Icons.Outlined.AutoStories,null,Modifier.padding(12.dp),tint=MaterialTheme.colorScheme.primary) }
-                Column(Modifier.weight(1f)) { Text("月度回顾",style=MaterialTheme.typography.titleLarge);Subtitle("${filter.month} · 全月全部类别") }
+@Composable
+fun StatisticsScreen(
+    data: LedgerData,
+    filter: FilterSpec,
+    change: (FilterSpec) -> Unit,
+    onDetails: (FilterSpec) -> Unit,
+    onReview: () -> Unit
+) {
+    val today = rememberDeviceDate()
+    var trend by rememberSaveable { mutableStateOf(false) }
+    var showFilter by rememberSaveable { mutableStateOf(false) }
+    if (showFilter) LedgerFilterDialog(filter, today, trend, { showFilter = false }) {
+        change(it)
+        showFilter = false
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { MonthPicker(filter, change, today) }
+                FilterButton(filter.copy(day = filter.day.takeUnless { trend }), today) { showFilter = true }
             }
-            PrimaryButton(if(data.reviews.any{it.month==filter.month.toString()}) "查看已保存回顾" else "生成本月回顾",onClick=onReview)
-        } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LedgerChip(!trend, { trend = false }, label = { Text("构成") })
+                LedgerChip(trend, { trend = true }, label = { Text("趋势") })
+                Spacer(Modifier.weight(1f))
+                TextButton(onReview) { Text("月度回顾") }
+            }
+        }
+        if (trend) {
+            item { MonthlyTrend(data, filter) { month -> onDetails(filter.copy(month = month, day = null)) } }
+        } else {
+            val scope = filter.scopeLabel()
+            if (scope.isNotEmpty()) item { Subtitle(scope) }
+            item {
+                CategoryDonut(filter.select(data.entries)) { code ->
+                    onDetails(filter.copy(category = code, type = "expense"))
+                }
+            }
+        }
     }
 }
 

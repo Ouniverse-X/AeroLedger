@@ -29,13 +29,26 @@ class LedgerViewModel(application: Application, private val saved: SavedStateHan
     var importedMonth: YearMonth? = null
     val importOutcome = MutableStateFlow<ImportOutcome?>(null)
     val importPreview = MutableStateFlow<ImportPreview?>(null)
-    var filter: FilterSpec
-        get() = FilterSpec(YearMonth.parse(saved["month"] ?: YearMonth.now().toString()),
-            saved.get<String>("day")?.let(java.time.LocalDate::parse), saved["type"], saved["category"])
-        set(value) {
-            saved["month"] = value.month.toString(); saved["day"] = value.day?.toString()
-            saved["type"] = value.type; saved["category"] = value.category
-        }
+    var billsFilter: FilterSpec
+        get() = readFilter("")
+        set(value) = writeFilter("", value)
+    var statisticsFilter: FilterSpec
+        get() = readFilter("statistics.")
+        set(value) = writeFilter("statistics.", value)
+
+    private fun readFilter(prefix: String) = FilterSpec(
+        saved.get<String>(prefix + "month")?.let(YearMonth::parse) ?: YearMonth.now(),
+        saved.get<String>(prefix + "day")?.let(java.time.LocalDate::parse),
+        saved[prefix + "type"],
+        saved[prefix + "category"]
+    )
+
+    private fun writeFilter(prefix: String, filter: FilterSpec) {
+        saved[prefix + "month"] = filter.month.toString()
+        saved[prefix + "day"] = filter.day?.toString()
+        saved[prefix + "type"] = filter.type
+        saved[prefix + "category"] = filter.category
+    }
     private var loader: Job? = null
     init { load() }
     fun load() {
