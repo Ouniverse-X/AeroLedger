@@ -599,7 +599,6 @@ private fun TrendRangeDialog(
 enum class PlanAction(val label: String, val question: String, val status: String?) {
     COMPLETE("完成计划", "确认已经缴费？", "paid"),
     RESTORE("恢复计划", "恢复此缴费计划？", "pending"),
-    CANCEL("取消计划", "取消此缴费计划？", "cancelled"),
     DELETE("删除计划", "永久删除此缴费计划？", null)
 }
 
@@ -701,7 +700,11 @@ private fun PaymentCard(
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("查看计划详情") }, colors = itemColors,
                             onClick = { menu = false; onDetails() })
-                        DropdownMenuItem(text = { Text("删除计划") }, colors = itemColors,
+                        if (plan.status != "pending") {
+                            DropdownMenuItem(text = { Text(PlanAction.RESTORE.label) }, colors = itemColors,
+                                onClick = { menu = false; onConfirm(PlanAction.RESTORE) })
+                        }
+                        DropdownMenuItem(text = { Text(PlanAction.DELETE.label) }, colors = itemColors,
                             onClick = { menu = false; onConfirm(PlanAction.DELETE) })
                     }
                 }

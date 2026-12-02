@@ -210,8 +210,6 @@ fun PaymentEditor(
     plan: PaymentPlan?,
     busy: Boolean,
     onReminderChange: (Boolean) -> Unit = {},
-    onAction: (PlanAction) -> Unit = {},
-    onRecord: () -> Unit = {},
     onSave: (PaymentPlan) -> Unit
 ) {
     val zone = plan?.let { ZoneId.of(it.zoneId) } ?: ZoneId.systemDefault()
@@ -230,15 +228,7 @@ fun PaymentEditor(
     var newPlanReminder by rememberSaveable { mutableStateOf(true) }
     val enabled = plan?.reminderEnabled ?: newPlanReminder
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirmation by rememberSaveable { mutableStateOf<PlanAction?>(null) }
     val context = LocalContext.current
-
-    confirmation?.let { action ->
-        PlanActionDialog(action, { confirmation = null }) {
-            confirmation = null
-            onAction(action)
-        }
-    }
 
     val savePlan: () -> Unit = {
         try {
@@ -265,7 +255,7 @@ fun PaymentEditor(
         title = "",
         subtitle = "",
         busy = busy,
-        action = if (plan == null) "添加计划" else null,
+        action = if (plan == null) "添加计划" else "保存计划",
         onAction = savePlan
     ) {
         OutlinedTextField(
@@ -306,36 +296,7 @@ fun PaymentEditor(
                 }
             )
         }
-        if (plan?.status == "paid") TextButton(onRecord, enabled = !busy) { Text("另记一笔") }
         FieldError(error)
-        if (plan != null) {
-            PaymentPlanActions(plan, busy, savePlan) { confirmation = it }
-        }
-    }
-}
-
-@Composable
-private fun PaymentPlanActions(
-    plan: PaymentPlan, busy: Boolean, onSave: () -> Unit, onAction: (PlanAction) -> Unit
-) {
-    val stateAction = if (plan.status == "pending") PlanAction.COMPLETE else PlanAction.RESTORE
-    val primaryColors = ButtonDefaults.buttonColors(contentColor = Color.White)
-    val secondaryColors = ButtonDefaults.outlinedButtonColors(
-        containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary
-    )
-    val shape = RoundedCornerShape(14.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        Button(onSave, button, enabled = !busy,
-            shape = shape, colors = primaryColors) { Text("保存计划") }
-        OutlinedButton({ onAction(stateAction) }, button,
-            enabled = !busy, shape = shape, colors = secondaryColors) { Text(stateAction.label) }
-        if (plan.status != "cancelled") {
-            OutlinedButton({ onAction(PlanAction.CANCEL) }, button,
-                enabled = !busy, shape = shape, colors = secondaryColors) { Text(PlanAction.CANCEL.label) }
-        }
-        Button({ onAction(PlanAction.DELETE) }, button,
-            enabled = !busy, shape = shape, colors = primaryColors) { Text(PlanAction.DELETE.label) }
     }
 }
 

@@ -74,7 +74,7 @@ class LedgerUiTests {
             compose.onNodeWithText("待缴").assertDoesNotExist()
             compose.onNodeWithText("金额（元）").performScrollTo().performTextReplacement("15.25")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
-            compose.onNodeWithText("保存计划").performScrollTo().performTouchInput { click() }
+            compose.onNodeWithText("保存计划").performClick()
             compose.waitUntil(10000) {
                 runBlocking { app.repository.dao.plan(saved.id)?.amountCents == 1525L }
             }
@@ -85,18 +85,31 @@ class LedgerUiTests {
             compose.onNodeWithText("查看计划详情").performClick()
             toggle.performScrollTo().performClick()
             compose.onNodeWithText("已关闭").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("缴费计划已保存").assertDoesNotExist()
             org.junit.Assert.assertFalse(runBlocking { app.repository.dao.plan(saved.id)!!.reminderEnabled })
-            compose.onNodeWithText("完成计划").performScrollTo().performTouchInput { click() }
+            compose.onNodeWithText("完成计划").assertDoesNotExist()
+            compose.onNodeWithText("取消计划").assertDoesNotExist()
+            compose.onNodeWithText("删除计划").assertDoesNotExist()
+            compose.onNodeWithTag("settings-back").performClick()
+            val complete = hasText("完成计划") and hasAnyAncestor(planCard)
+            compose.onNodeWithTag("plans-list").performScrollToNode(complete)
+            compose.onNode(complete).performClick()
             compose.onNodeWithText("确认已经缴费？").assertIsDisplayed()
             compose.onNode(hasText("完成计划") and hasAnyAncestor(isDialog())).performClick()
             compose.onNodeWithText("展开").performScrollTo().performClick()
             openPlanMenu()
             compose.onNodeWithText("查看计划详情").performClick()
             compose.onNodeWithText("已缴").assertDoesNotExist()
-            compose.onNodeWithText("恢复计划").performScrollTo().performClick()
-            compose.onNode(hasText("恢复计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.onNodeWithText("恢复计划").assertDoesNotExist()
+            compose.onNodeWithTag("settings-back").performClick()
             openPlanMenu()
+            compose.onNodeWithText("恢复计划").performClick()
+            compose.onNode(hasText("恢复计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.waitUntil(10000) { runBlocking { app.repository.dao.plan(saved.id)?.status == "pending" } }
+            val restored = runBlocking { app.repository.dao.plan(saved.id)!! }
+            org.junit.Assert.assertEquals(updated.scheduledReminderAt, restored.scheduledReminderAt)
+            org.junit.Assert.assertFalse(restored.reminderEnabled)
+            openPlanMenu()
+            compose.onNodeWithText("恢复计划").assertDoesNotExist()
             compose.onNodeWithText("删除计划").performClick()
             compose.onNode(hasText("删除计划") and hasAnyAncestor(isDialog())).performClick()
             compose.waitUntil(10000) { runBlocking { app.repository.dao.plan(saved.id) == null } }

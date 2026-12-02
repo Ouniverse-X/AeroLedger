@@ -194,7 +194,6 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         changeStatistics(updated(statisticsFilter))
         lastToday = today
     }
-    var sheet by rememberSaveable {mutableStateOf<String?>(null)}
     var rawText by rememberSaveable { mutableStateOf("") }
     fun openRecord() {
         rawText = ""
@@ -251,16 +250,15 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         if (openedPlan != null && data.ready) {
             tab = Destination.PLANS
             if (data.plans.any { it.id == openedPlan }) {
-                sheet = null
                 settingsPage = "$PLAN_DETAILS_PREFIX$openedPlan"
             }
             clearPlan()
         }
     }
-    fun applyPlanAction(plan: PaymentPlan, action: PlanAction, done: () -> Unit = {}) {
+    fun applyPlanAction(plan: PaymentPlan, action: PlanAction) {
         val status = action.status
-        if (status == null) vm.deletePlan(plan.id, done)
-        else vm.savePlan(plan.copy(status = status), showSaved = false, done = done)
+        if (status == null) vm.deletePlan(plan.id)
+        else vm.savePlan(plan.copy(status = status), showSaved = false)
     }
     val firstNotificationRequest=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notifications=PaymentReminders.allowed(context)
@@ -395,9 +393,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                             EmptyState("找不到此缴费计划", "", "返回计划", ::closePlanPage)
                         } else PaymentEditor(
                             plan, busy,
-                            onReminderChange = { enabled -> vm.savePlan(plan.copy(reminderEnabled = enabled), showSaved = false) },
-                            onAction = { action -> applyPlanAction(plan, action, ::closePlanPage) },
-                            onRecord = { sheet = "record-plan:${plan.id}" }
+                            onReminderChange = { enabled -> vm.savePlan(plan.copy(reminderEnabled = enabled), showSaved = false) }
                         ) { vm.savePlan(it, done = ::closePlanPage) }
                     }
                     page=="数据导入与导出"->DataTransferScreen(busy||!data.ready,{vm.importPreview.value=null;settingsPage="导入账目"},{settingsPage="导出账目"})
@@ -493,7 +489,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                 }
                 }
                 }
-                if(busy&&sheet==null)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
               }
             }
         }
@@ -509,19 +505,6 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     TextButton(onClick = { showPlanNotificationPrompt = false }) { Text("稍后") }
                 }
             )
-        }
-        val activeSheet = sheet
-        if(activeSheet!=null&&data.ready) ModalBottomSheet(onDismissRequest={if(!busy)sheet=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
-            containerColor=MaterialTheme.colorScheme.surface,dragHandle={BottomSheetDefaults.DragHandle()}) {
-            key(activeSheet) {
-                val plan = data.plans.firstOrNull { "record-plan:${it.id}" == activeSheet }
-                if (plan != null) {
-                    EntryEditor(null, EntryDates.defaultDate(filter, today), busy, ::saveNewEntry,
-                        { sheet = null }, {}, prefill = plan)
-                } else {
-                    EmptyState("找不到此缴费计划", "", "返回", { sheet = null })
-                }
-            }
         }
     }
 }
