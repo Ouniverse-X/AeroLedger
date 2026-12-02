@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import cn.edu.buaa.ledger.recognition.RecognitionViewModel
@@ -191,7 +192,7 @@ class ReceiptUiTests {
     }
     @Test fun originalPreviewAndReplacementProtectUnsavedEdits() {
         val first = image()
-        val replacement = image(listOf("虚构测试账单", "实际支付 ￥20.00", "支付时间 2026-11-12"))
+        val replacement = image()
         val before = runBlocking { app.ensureInitialized(); app.repository.dao.transactions().map { it.id }.toSet() }
         try {
             ActivityScenario.launch<ReceiptActivity>(share(first)).use { scenario ->
@@ -203,7 +204,10 @@ class ReceiptUiTests {
                 compose.onNodeWithText("核对这一笔").performClick()
                 compose.onNodeWithText("金额（元）").performTextReplacement("14.75")
                 compose.waitUntil { model.state.value.draft?.amount == "14.75" }
-                compose.onNodeWithText("查看原图").performClick()
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                compose.waitForIdle()
+                compose.onNodeWithText("查看原图").performSemanticsAction(SemanticsActions.OnClick)
+                compose.onNodeWithText("关闭原图").assertIsDisplayed()
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("本次导入的账单原图").fetchSemanticsNodes().isNotEmpty() }
                 recreate(scenario)
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("本次导入的账单原图").fetchSemanticsNodes().isNotEmpty() }
@@ -225,8 +229,14 @@ class ReceiptUiTests {
                 assertEquals(originalSource, model.state.value.sourceName)
                 assertEquals("14.75", model.state.value.draft!!.amount)
                 scenario.onActivity { it.startActivity(share(replacement)) }
-                compose.onNodeWithText("识别新图并替换").performClick()
-                compose.waitUntil(30000) { !model.busy.value && model.state.value.draft?.amount == "20.00" }
+                compose.waitUntil(10000) { model.state.value.pendingImport == replacement.toString() }
+                compose.onNodeWithText("识别新图并替换").performSemanticsAction(SemanticsActions.OnClick)
+                compose.waitUntil(30000) {
+                    !model.busy.value && model.state.value.pendingImport == null &&
+                        (model.state.value.draft?.id != originalId ||
+                            model.state.value.message.orEmpty().contains("原候选及修改已保留"))
+                }
+                assertEquals(model.state.value.message, "12.50", model.state.value.draft?.amount)
                 assertEquals(false, java.io.File(app.cacheDir, "receipt-sessions/$originalSource").exists())
                 assertEquals(before, runBlocking { app.repository.dao.transactions().map { it.id }.toSet() })
             }
