@@ -45,6 +45,34 @@ import java.time.format.DateTimeFormatter
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun BudgetCard(budget: Long, expense: Long, edit: () -> Unit) {
+    val remaining=budget-expense
+    Panel {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.AccountBalanceWallet,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(22.dp))
+                Text("月度预算",style=MaterialTheme.typography.titleMedium)
+            }
+            TextButton(edit) { Text(if(budget==0L) "设置预算" else "调整") }
+        }
+        if(budget==0L) {
+            Subtitle("尚未设置预算")
+        } else {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Tag(when { remaining<0->"已超支";remaining==0L->"预算已用完";else->"剩余额度" },if(remaining<0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                Money(kotlin.math.abs(remaining),Modifier.weight(1f),size=26,color=if(remaining<0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            }
+            LinearProgressIndicator(progress={(expense.toFloat()/budget).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(8.dp),
+                color=if(remaining<0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Subtitle("预算 ¥${budget.money()}")
+                Subtitle("已用 %.1f%%".format(java.util.Locale.CHINA,expense*100.0/budget))
+            }
+        }
+    }
+}
+
 @Composable
 private fun FilterButton(filter: FilterSpec, today: LocalDate, onClick: () -> Unit) {
     val active = filter != FilterSpec(YearMonth.from(today))
@@ -115,7 +143,7 @@ private fun LedgerFilterDialog(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LedgerChip(category == null, { category = null }, label = { Text("全部类别") })
                     val categories = campusCategories.filter { type == null || type == it.type }
-                    categories.sortedBy { it.name != "其他" }.forEach { item ->
+                    categories.forEach { item ->
                         val label = if (type == null) filterCategoryLabel(item.code) else item.name
                         LedgerChip(category == item.code, { category = item.code }, label = { Text(label) })
                     }
@@ -144,7 +172,6 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
     val today=rememberDeviceDate()
     val monthTotal = data.monthEntries(filter.month).totals()
     val budget = data.budget(filter.month)
-    val remaining = budget - monthTotal.expense
     val entries = filter.select(data.entries)
     val total = entries.totals()
     var limit by rememberSaveable(filter.month.toString(), filter.day?.toString(), filter.type, filter.category) {
@@ -163,21 +190,7 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
             }
         }
         item { MonthlyTotalsCard(monthTotal) }
-        item {
-            Panel {
-                Row(Modifier.fillMaxWidth().clickable(onClick = onBudget).heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(when {
-                        budget == 0L -> "设置预算"
-                        remaining == 0L -> "预算已用完"
-                        remaining < 0L -> "已超支 ¥${(-remaining).money()}"
-                        else -> "预算剩余 ¥${remaining.money()}"
-                    }, Modifier.weight(1f), color = if (remaining < 0L && budget > 0L)
-                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    Icon(Icons.Outlined.ChevronRight, null)
-                }
-            }
-        }
+        item { BudgetCard(budget, monthTotal.expense, onBudget) }
         item {
             Text("账单明细", style = MaterialTheme.typography.titleMedium)
             val scope = filter.scopeLabel()
