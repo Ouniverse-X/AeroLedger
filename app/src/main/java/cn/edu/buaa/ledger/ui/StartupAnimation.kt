@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,50 +16,105 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.edu.buaa.ledger.R
+import kotlin.math.sin
+
+private const val StartupDuration = 1800
+private val EntryWidths = listOf(43f, 36f, 29f)
 
 @Composable
 internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(ready) {
         if (ready) {
-            progress.animateTo(1f, tween(durationMillis = 700, easing = LinearEasing))
+            progress.animateTo(StartupDuration.toFloat(), tween(StartupDuration, easing = LinearEasing))
             onFinished()
         }
     }
 
     val colors = MaterialTheme.colorScheme
-    val backdrop = if (ready) {
-        Brush.radialGradient(listOf(colors.primaryContainer, colors.background))
-    } else {
-        SolidColor(colors.background)
-    }
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer { alpha = 1f - ((progress.value - .70f) / .30f).coerceIn(0f, 1f) }
-            .background(backdrop)
+            .graphicsLayer { alpha = 1f - reveal(progress.value, 1560f, 1800f) }
+            .background(colors.background)
             .clickable(onClickLabel = "跳过启动动画", onClick = onFinished)
             .safeDrawingPadding(),
         contentAlignment = Alignment.Center
     ) {
+        Image(
+            painterResource(R.drawable.startup_campus),
+            contentDescription = null,
+            modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 540.dp).fillMaxWidth()
+                .aspectRatio(2.25f)
+                .graphicsLayer { alpha = .40f * reveal(progress.value, 1120f, 1360f) },
+            colorFilter = ColorFilter.tint(colors.onPrimaryContainer)
+        )
         Column(
-            Modifier.graphicsLayer {
-                val reveal = FastOutSlowInEasing.transform((progress.value / .50f).coerceIn(0f, 1f))
-                scaleX = .82f + .18f * reveal
-                scaleY = scaleX
-                alpha = .65f + .35f * reveal
-                translationY = 12.dp.toPx() * (1f - reveal)
-            },
+            Modifier.padding(horizontal = 20.dp).offset(y = (-22).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Image(painterResource(R.drawable.ic_ledger), contentDescription = null, Modifier.size(80.dp))
-            Text("航小账", color = colors.onBackground, style = MaterialTheme.typography.displayLarge)
+            Canvas(Modifier.size(142.dp, 112.dp)) {
+                val time = progress.value
+                val book = reveal(time, 0f, 220f)
+                val pen = reveal(time, 185f, 290f) * (1f - reveal(time, 750f, 870f))
+                val unit = size.width / 142f
+                scale(unit, unit, pivot = Offset.Zero) {
+                    drawRoundRect(colors.primary, Offset(25f, 9f), Size(82f, 94f),
+                        CornerRadius(12f), alpha = book)
+                    drawRoundRect(colors.surface, Offset(36f, 16f), Size(64f, 80f),
+                        CornerRadius(7f), alpha = book)
+                    drawLine(colors.onPrimary, Offset(30f, 28f), Offset(30f, 85f),
+                        strokeWidth = 2f, cap = StrokeCap.Round, alpha = book * .65f)
+                    for ((index, width) in EntryWidths.withIndex()) {
+                        val rowStart = 290f + index * 155f
+                        val ink = ((time - rowStart) / 115f).coerceIn(0f, 1f)
+                        val y = 38f + index * 17f
+                        if (ink > 0f) {
+                            drawLine(colors.primary, Offset(47f, y), Offset(47f + width * ink, y),
+                                strokeWidth = 3f, cap = StrokeCap.Round)
+                        }
+                    }
+                    if (pen > 0f) {
+                        val writing = (time - 290f).coerceAtLeast(0f)
+                        val row = (writing / 155f).toInt().coerceAtMost(EntryWidths.lastIndex)
+                        val elapsed = writing - row * 155f
+                        val ink = (elapsed / 115f).coerceIn(0f, 1f)
+                        val lift = ((elapsed - 115f) / 40f).coerceIn(0f, 1f)
+                        val nextRow = if (row < EntryWidths.lastIndex) lift else 0f
+                        val x = 47f + EntryWidths[row] * ink * (1f - nextRow)
+                        val y = 38f + row * 17f + 17f * nextRow -
+                            6f * sin(lift * Math.PI).toFloat()
+                        val tip = Offset(x, y)
+                        rotate(37f, pivot = tip) {
+                            drawLine(colors.onSurface, tip, tip - Offset(0f, 36f),
+                                strokeWidth = 7f, cap = StrokeCap.Round, alpha = pen)
+                            drawLine(colors.primary, tip, tip - Offset(0f, 6f),
+                                strokeWidth = 3f, cap = StrokeCap.Round, alpha = pen)
+                        }
+                    }
+                }
+            }
+            Text("航小账", Modifier.graphicsLayer { alpha = reveal(progress.value, 790f, 1010f) },
+                color = colors.onBackground, fontSize = 30.sp, style = MaterialTheme.typography.displayLarge)
+            Text("Every cent make sense.", Modifier.graphicsLayer { alpha = reveal(progress.value, 955f, 1140f) },
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center)
         }
     }
 }
+
+private fun reveal(time: Float, start: Float, end: Float): Float =
+    FastOutSlowInEasing.transform(((time - start) / (end - start)).coerceIn(0f, 1f))

@@ -100,7 +100,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,onDark:(Boolean)->Unit) {
+@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,replayStartup:()->Unit,onDark:(Boolean)->Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val appearance by vm.appearanceSettings.collectAsStateWithLifecycle()
     val settings = appearance ?: return
@@ -383,7 +383,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     startupError!=null->Column(Modifier.padding(20.dp)){EmptyState("暂时无法打开账本",startupError!!,"重试",vm::load,Icons.Outlined.ErrorOutline)}
                     page=="外观"->AppearanceScreen(theme,themeColor,vm::changeTheme,vm::changeThemeColor)
                     page=="管理权限"->PermissionsScreen(::notifyPermission)
-                    page=="关于"->AboutScreen {settingsPage="数据与隐私"}
+                    page=="关于"->AboutScreen({settingsPage="数据与隐私"}, replayStartup)
                     page=="数据与隐私"->DataPrivacyScreen()
                     page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { plan ->
                         vm.savePlan(plan) {
@@ -577,9 +577,10 @@ private fun RecordPage(
     }
 }
 
-@Composable private fun AboutScreen(onPrivacy:()->Unit) {
+@Composable private fun AboutScreen(onPrivacy:()->Unit, replayStartup:()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         Panel { SettingsAction(Icons.Outlined.PrivacyTip,"数据与隐私",onPrivacy) }
+        Panel { SettingsAction(Icons.Outlined.Replay,"重播启动动画",replayStartup) }
     }
 }
 

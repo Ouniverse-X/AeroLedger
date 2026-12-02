@@ -3,6 +3,7 @@ package cn.edu.buaa.ledger
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -35,8 +36,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(openedPlan) {
                 if (openedPlan != null) showingStartup = false
             }
+            BackHandler(showingStartup) { showingStartup = false }
             Box {
-                LedgerRoot(model, openedPlan, { openedPlan = null }) { dark ->
+                LedgerRoot(model, openedPlan, { openedPlan = null },
+                    replayStartup = { showingStartup = true }) { dark ->
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = dark
                         isAppearanceLightNavigationBars = !dark
