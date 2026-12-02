@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import cn.edu.buaa.ledger.ui.theme.LocalThemeColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -163,21 +165,38 @@ import java.util.UUID
 @Composable fun BudgetEditor(month:YearMonth,current:Long,busy:Boolean,expense:Long,onSave:(Long)->Unit) {
     var value by rememberSaveable {mutableStateOf(if(current==0L)"" else current.money())}
     var error by rememberSaveable {mutableStateOf<String?>(null)}
-    EditorFrame("","${month.year} 年 ${month.monthValue} 月",busy,"保存预算",{
-        try{onSave(LedgerRules.parseMoney(value))}catch(e:IllegalArgumentException){error=e.message}
+    EditorFrame("", "", busy, "保存预算", {
+        try { onSave(LedgerRules.parseMoney(value)) }
+        catch (e: IllegalArgumentException) { error = e.message }
     }, fullPage = true) {
-        Panel {
-            Subtitle("本月支出 ¥${expense.money()}")
-            if (current > 0L) {
-                val remaining = current - expense
-                val status = when {
-                    remaining < 0L -> "已超支 ¥${(-remaining).money()}"
-                    remaining == 0L -> "预算已用完"
-                    else -> "预算剩余 ¥${remaining.money()}"
+        val accent = LocalThemeColor.current
+        Surface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(accent.start, accent.end)))
+                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${month.year} 年 ${month.monthValue} 月", color = Color.White,
+                    style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("本月支出", color = Color.White)
+                        Money(expense, Modifier.fillMaxWidth(), size = 23, color = Color.White)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        val remaining = current - expense
+                        Text(when {
+                            current == 0L -> "未设置预算"
+                            remaining < 0L -> "已超支"
+                            remaining == 0L -> "预算已用完"
+                            else -> "预算剩余"
+                        }, color = Color.White)
+                        if (current > 0L) Money(kotlin.math.abs(remaining), Modifier.fillMaxWidth(),
+                            size = 23, color = Color.White)
+                    }
                 }
-                Text(status, style = MaterialTheme.typography.titleMedium)
-                LinearProgressIndicator(progress = { (expense.toFloat() / current).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth())
+                if (current > 0L) LinearProgressIndicator(
+                    progress = { (expense.toFloat() / current).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(), color = Color.White,
+                    trackColor = Color.White.copy(alpha = .25f)
+                )
             }
         }
         OutlinedTextField(value,{value=it.take(12);error=null},Modifier.fillMaxWidth(),label={Text("预算（元）")},prefix={Text("¥ ")},

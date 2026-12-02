@@ -58,6 +58,8 @@ private const val TEXT_REVIEW_PAGE = "核对账目"
 private const val BUDGET_PAGE = "月度预算"
 private const val REVIEW_PAGE = "月度回顾"
 private const val ANNUAL_REVIEW_PAGE = "年度回顾"
+private const val MONTH_REVIEW_CONTENT = "review:month"
+private const val YEAR_REVIEW_CONTENT = "review:year"
 private const val BILL_DETAILS_PAGE = "账单明细"
 private const val IMPORT_RESULT_PAGE = "导入结果"
 private const val EDIT_ENTRY_PREFIX = "edit-entry:"
@@ -115,6 +117,8 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         editFromDetails = settingsPage == BILL_DETAILS_PAGE
         settingsPage = "$EDIT_ENTRY_PREFIX${entry.id}"
     }
+    var selectedReviewMonth by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedReviewYear by rememberSaveable { mutableStateOf<String?>(null) }
     val busy by vm.busy.collectAsStateWithLifecycle()
     fun closePlanPage() {
         settingsPage?.let(pageStateHolder::removeState)
@@ -128,6 +132,14 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         } else null
     }
     fun backPage() {
+        if (settingsPage in listOf(MONTH_REVIEW_CONTENT, YEAR_REVIEW_CONTENT)) {
+            if (!busy) {
+                val page = settingsPage
+                pageStateHolder.removeState(page!!)
+                settingsPage = if (page == MONTH_REVIEW_CONTENT) REVIEW_PAGE else ANNUAL_REVIEW_PAGE
+            }
+            return
+        }
         if (settingsPage == BILL_DETAILS_PAGE) {
             pageStateHolder.removeState(BILL_DETAILS_PAGE)
             settingsPage = detailOrigin
@@ -310,6 +322,8 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         val title = when {
                             settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true -> "计划详情"
                             settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true -> "编辑账目"
+                            settingsPage == MONTH_REVIEW_CONTENT -> REVIEW_PAGE
+                            settingsPage == YEAR_REVIEW_CONTENT -> ANNUAL_REVIEW_PAGE
                             else -> settingsPage ?: tab.title
                         }
                         Text(title,style=MaterialTheme.typography.titleLarge)
@@ -443,16 +457,27 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         filter.month, data.budget(filter.month), busy,
                         expense = data.monthEntries(filter.month).totals().expense
                     ) { vm.setBudget(filter.month, it, ::closeLedgerPage) }
-                    page == ANNUAL_REVIEW_PAGE -> Column(Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
+                    page == REVIEW_PAGE -> ReviewPeriodScreen(false,
+                        selectedReviewMonth?.let(YearMonth::parse), today,
+                        { selectedReviewMonth = it.toString() }, { settingsPage = MONTH_REVIEW_CONTENT })
+                    page == ANNUAL_REVIEW_PAGE -> ReviewPeriodScreen(true,
+                        selectedReviewYear?.let(YearMonth::parse), today,
+                        { selectedReviewYear = it.toString() }, { settingsPage = YEAR_REVIEW_CONTENT })
+                    page == YEAR_REVIEW_CONTENT -> Column(Modifier.fillMaxSize().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("${selectedReviewYear?.let(YearMonth::parse)?.year ?: today.year} 年",
+                            style = MaterialTheme.typography.titleLarge)
                         EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.DateRange)
                     }
-                    page == REVIEW_PAGE -> ReviewEditor(statisticsFilter.month, data, busy,
-                        { vm.saveReview(it, ::closeLedgerPage) }, { code ->
-                            openBillDetails(FilterSpec(statisticsFilter.month,
-                                type = if (code == null) null else "expense", category = code))
-                        })
+                    page == MONTH_REVIEW_CONTENT -> {
+                        val month = selectedReviewMonth?.let(YearMonth::parse) ?: YearMonth.from(today)
+                        key(month) {
+                            ReviewEditor(month, data, busy,
+                                { review -> vm.saveReview(review) { pageStateHolder.removeState(MONTH_REVIEW_CONTENT); settingsPage = REVIEW_PAGE } },
+                                { code -> openBillDetails(FilterSpec(month,
+                                    type = if (code == null) null else "expense", category = code)) })
+                        }
+                    }
                     tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
                         BillsScreen(data, filter, ::change, ::openEntry,
                             { settingsPage = BUDGET_PAGE }, ::openBillDetails)

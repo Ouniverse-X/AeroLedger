@@ -68,7 +68,7 @@ fun MonthPicker(
 }
 
 @Composable
-private fun MonthSelectionDialog(
+fun MonthSelectionDialog(
     initial: YearMonth,
     latest: YearMonth,
     onDismiss: () -> Unit,
@@ -512,6 +512,62 @@ fun StatisticsScreen(
                     onDetails(filter.copy(category = code, type = "expense"))
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ReviewPeriodScreen(
+    annual: Boolean,
+    selected: YearMonth?,
+    today: LocalDate,
+    onSelect: (YearMonth) -> Unit,
+    onStart: () -> Unit
+) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val current = YearMonth.from(today)
+    val initial = selected ?: current
+    val period = selected?.let { if (annual) "${it.year} 年" else "${it.year} 年 ${it.monthValue} 月" }
+    if (picking) {
+        if (annual) {
+            AlertDialog(
+                onDismissRequest = { picking = false },
+                title = { Text("选择年份") },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 300.dp),
+                        state = rememberLazyListState((today.year - initial.year).coerceAtLeast(0))) {
+                        items((today.year downTo 1900).toList()) { year ->
+                            TextButton({
+                                onSelect(YearMonth.of(year, 1))
+                                picking = false
+                            }, Modifier.fillMaxWidth()) { Text("$year 年") }
+                        }
+                    }
+                },
+                confirmButton = { TextButton({ picking = false }) { Text("取消") } }
+            )
+        } else MonthSelectionDialog(initial, current, { picking = false }) {
+            onSelect(it)
+            picking = false
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (period == null) {
+            PrimaryButton(if (annual) "选择年份" else "选择月份") { picking = true }
+        } else {
+            val accent = LocalThemeColor.current
+            Surface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
+                Column(Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(accent.start, accent.end))).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(if (annual) Icons.Outlined.DateRange else Icons.Outlined.CalendarMonth,
+                        null, Modifier.size(32.dp), tint = Color.White)
+                    Text(period, style = MaterialTheme.typography.headlineLarge, color = Color.White)
+                }
+            }
+            PrimaryButton(if (annual) "开始年度回顾" else "开始月度回顾", onClick = onStart)
+            OutlinedButton({ picking = true }, Modifier.fillMaxWidth()) { Text("重新选择") }
         }
     }
 }
