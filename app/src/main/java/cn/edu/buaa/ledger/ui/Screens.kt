@@ -277,9 +277,9 @@ private fun PaymentCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     Panel(Modifier.testTag("payment-plan-${plan.id}")) {
-        Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(
-                Modifier.align(Alignment.TopCenter).padding(horizontal = 48.dp),
+                Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -291,9 +291,15 @@ private fun PaymentCard(
                 Money(plan.amountCents, size = 28)
                 Subtitle(if (plan.status == "pending") "${plan.dueDate} 到期" else plan.dueDate.toString())
             }
-            Box(Modifier.align(Alignment.TopEnd)) {
+            Box {
                 IconButton({ menu = true }, enabled = !busy) {
-                    Icon(Icons.Outlined.MoreVert, "计划选项", tint = MaterialTheme.colorScheme.primary)
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                        Icon(
+                            Icons.Outlined.MoreHoriz, "计划选项",
+                            modifier = Modifier.offset(y = (-4).dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 val colors = MaterialTheme.colorScheme
                 MaterialTheme(colorScheme = colors.copy(surface = Color.White, surfaceTint = Color.Transparent)) {
