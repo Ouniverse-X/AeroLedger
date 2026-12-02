@@ -9,7 +9,7 @@ data class LedgerData(val entries: List<TransactionEntity> = emptyList(), val bu
     val plans: List<PaymentPlan> = emptyList(), val reviews: List<ReviewEntity> = emptyList(), val ready: Boolean = false)
 
 data class FilterSpec(val month: YearMonth = YearMonth.now(), val day: LocalDate? = null,
-    val type: String? = null, val category: String? = null) {
+    val type: String? = null, val category: String? = null) : java.io.Serializable {
     fun matches(e: TransactionEntity): Boolean {
         val date = LocalDate.ofEpochDay(e.dateEpochDay)
         return (if (day == null) YearMonth.from(date) == month else date == day) &&
@@ -38,4 +38,4 @@ data class ImportPreview(val hash: String, val filename: String, val rows: List<
     val duplicate get() = rows.count { it.state == "duplicate" }
     val invalid get() = rows.count { it.state == "invalid" }
 }
-data class ImportOutcome(val added: Int, val skipped: Int, val invalid: Int)
+data class ImportOutcome(val added: Int, val skipped: Int, val invalid: Int, val addedIds: Set<String> = emptySet())

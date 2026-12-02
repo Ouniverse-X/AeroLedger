@@ -82,9 +82,11 @@ import java.time.format.DateTimeFormatter
 private fun FilterButton(filter: FilterSpec, today: LocalDate, onClick: () -> Unit) {
     val active = filter != FilterSpec(YearMonth.from(today))
     IconButton(onClick) {
-        BadgedBox(badge = { if (active) Badge() }) {
-            Icon(Icons.Outlined.FilterAlt, if (active) "筛选（已应用）" else "筛选")
-        }
+        Icon(
+            Icons.Outlined.FilterAlt,
+            if (active) "筛选（已应用）" else "筛选",
+            tint = if (active) MaterialTheme.colorScheme.primary else LocalContentColor.current
+        )
     }
 }
 
@@ -175,7 +177,6 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
     val monthTotal = data.monthEntries(filter.month).totals()
     val budget = data.budget(filter.month)
     val entries = filter.select(data.entries)
-    val total = entries.totals()
     var limit by rememberSaveable(filter.month.toString(), filter.day?.toString(), filter.type, filter.category) {
         mutableIntStateOf(50)
     }
@@ -193,27 +194,70 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
         }
         item { MonthlyTotalsCard(monthTotal) }
         item { BudgetCard(budget, monthTotal.expense, onBudget) }
+        item { Text("账单明细", style = MaterialTheme.typography.titleMedium) }
+        billRows(entries, limit, onEntry) { limit += 50 }
+    }
+}
+
+@Composable
+fun BillDetailsScreen(
+    entries: List<TransactionEntity>,
+    filter: FilterSpec?,
+    onEntry: (TransactionEntity) -> Unit
+) {
+    var limit by rememberSaveable { mutableIntStateOf(50) }
+    val totals = entries.totals()
+    val range = if (filter == null) "本次导入" else listOfNotNull(
+        filter.day?.toString() ?: filter.label,
+        filter.type?.let { if (it == "income") "收入" else "支出" },
+        filter.category?.let(::filterCategoryLabel)
+    ).joinToString(" · ")
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("bill-details-list"),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         item {
-            Text("账单明细", style = MaterialTheme.typography.titleMedium)
-            val scope = filter.scopeLabel()
-            if (scope.isNotEmpty()) {
-                Subtitle("$scope · ${entries.size} 笔 · 支 ¥${total.expense.money()} · 收 ¥${total.income.money()}")
+            Panel {
+                Text("$range · ${entries.size} 笔", style = MaterialTheme.typography.titleMedium)
+                Text("支出 ¥${totals.expense.money()} · 收入 ¥${totals.income.money()}")
             }
         }
-        if (entries.isEmpty()) item { EmptyState("暂无账单", "") }
-        entries.take(limit).groupBy { it.dateEpochDay }.forEach { (date,rows) ->
-            item(key="date-$date") {
-                val t=entries.filter {it.dateEpochDay==date}.totals()
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                    Text(LocalDate.ofEpochDay(date).format(DateTimeFormatter.ofPattern("M 月 d 日")),style=MaterialTheme.typography.titleMedium)
-                    Subtitle("支 ¥${t.expense.money()} · 收 ¥${t.income.money()}")
+        billRows(entries, limit, onEntry) { limit += 50 }
+    }
+}
+
+private fun LazyListScope.billRows(
+    entries: List<TransactionEntity>,
+    limit: Int,
+    onEntry: (TransactionEntity) -> Unit,
+    onMore: () -> Unit
+) {
+    if (entries.isEmpty()) item { EmptyState("暂无账单", "") }
+    val groups = entries.groupBy { it.dateEpochDay }
+    val dateFormat = DateTimeFormatter.ofPattern(
+        if (groups.keys.map { LocalDate.ofEpochDay(it).year }.distinct().size > 1) "yyyy 年 M 月 d 日" else "M 月 d 日"
+    )
+    entries.take(limit).groupBy { it.dateEpochDay }.forEach { (date, rows) ->
+        item(key = "date-$date") {
+            val totals = groups.getValue(date).totals()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(LocalDate.ofEpochDay(date).format(dateFormat), style = MaterialTheme.typography.titleMedium)
+                Subtitle("支 ¥${totals.expense.money()} · 收 ¥${totals.income.money()}")
+            }
+        }
+        item(key = "list-$date") {
+            Panel {
+                rows.forEachIndexed { index, entry ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+                    EntryRow(entry) { onEntry(entry) }
                 }
             }
-            item(key="list-$date") { Panel {
-                rows.forEachIndexed { i,e -> if(i>0) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f));EntryRow(e) {onEntry(e)} }
-            } }
         }
-        if(entries.size>limit) item { OutlinedButton({limit+=50},Modifier.fillMaxWidth()) { Text("继续显示 · 共 ${entries.size} 笔") } }
+    }
+    if (entries.size > limit) item {
+        OutlinedButton(onMore, Modifier.fillMaxWidth()) { Text("继续显示 · 共 ${entries.size} 笔") }
     }
 }
 

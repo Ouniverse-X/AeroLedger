@@ -87,16 +87,17 @@ class LedgerRepository(val context: Context, val database: LedgerDatabase) {
     }
 
     suspend fun commitImport(preview: ImportPreview): ImportOutcome = database.withTransaction {
-        var added = 0; var skipped = 0
+        val addedIds = mutableSetOf<String>()
+        var skipped = 0
         for (row in preview.rows) {
             val entry = row.entry
             if (entry == null) continue
             if (row.state == "duplicate" || dao.transaction(entry.id) != null) { skipped++; continue }
             LedgerRules.validate(entry.toEntry())
             dao.saveTransaction(entry)
-            added++
+            addedIds.add(entry.id)
         }
-        ImportOutcome(added, skipped, preview.invalid)
+        ImportOutcome(addedIds.size, skipped, preview.invalid, addedIds)
     }
 
     suspend fun seedDemo(): Boolean = database.withTransaction {

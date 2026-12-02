@@ -268,6 +268,35 @@ class LedgerUiTests {
         compose.onNodeWithText("金额（元）").assertTextContains("8.50")
     }
 
+    @Test fun trendDetailsAllowEditsAndReturnToTrend() {
+        awaitNavigation()
+        val app = ApplicationProvider.getApplicationContext<LedgerApp>()
+        val id = java.util.UUID.randomUUID().toString()
+        val note = "趋势明细测试-$id"
+        runBlocking {
+            app.repository.saveEntry(cn.edu.buaa.ledger.data.TransactionEntity(
+                id, "expense", 1275, java.time.LocalDate.now().toEpochDay(), "food", note
+            ))
+        }
+        try {
+            compose.onNodeWithTag("nav-STATISTICS").performClick()
+            compose.onNodeWithText("趋势").performClick()
+            compose.onNodeWithText("查看明细").performClick()
+            compose.onNodeWithTag("bill-details-list").assertIsDisplayed()
+            compose.onNodeWithText("月度预算").assertDoesNotExist()
+            compose.onNodeWithTag("bill-details-list").performScrollToNode(hasText(note))
+            compose.onNodeWithText(note).performSemanticsAction(SemanticsActions.OnClick) { it() }
+            compose.onNodeWithText("金额（元）").performTextReplacement("8.50")
+            compose.onNodeWithText("保存账目").performClick()
+            compose.onNodeWithTag("bill-details-list").assertIsDisplayed()
+            org.junit.Assert.assertEquals(850L, runBlocking { app.repository.dao.transaction(id)!!.amountCents })
+            compose.onNodeWithTag("settings-back").performClick()
+            compose.onNodeWithText("月度收支趋势").assertIsDisplayed()
+        } finally {
+            runBlocking { app.repository.dao.deleteTransaction(id) }
+        }
+    }
+
     @Test fun recordEditBudgetAndScreens() {
       val note="界面测试午餐-"+java.util.UUID.randomUUID().toString().take(8)
       try {
