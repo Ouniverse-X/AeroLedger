@@ -38,10 +38,10 @@ class MainActivity : ComponentActivity() {
             }
             BackHandler(showingStartup) { showingStartup = false }
             Box {
-                LedgerRoot(model, openedPlan, { openedPlan = null }) { dark ->
+                LedgerRoot(model, openedPlan, { openedPlan = null }) { lightStatusBar, lightNavigationBar ->
                     WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = dark
-                        isAppearanceLightNavigationBars = !dark
+                        isAppearanceLightStatusBars = lightStatusBar
+                        isAppearanceLightNavigationBars = lightNavigationBar
                     }
                 }
                 if (showingStartup) {

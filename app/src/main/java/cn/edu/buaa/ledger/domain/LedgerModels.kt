@@ -27,10 +27,6 @@ fun List<TransactionEntity>.totals() = Totals(filter { it.type == "expense" }.su
 fun Long.money() = LedgerRules.money(this)
 fun LedgerData.monthEntries(month: YearMonth) = entries.filter { YearMonth.from(LocalDate.ofEpochDay(it.dateEpochDay)) == month }
 fun LedgerData.budget(month: YearMonth) = budgets.firstOrNull { it.month == month.toString() }?.amountCents ?: 0L
-fun reviewSignature(entries: List<TransactionEntity>, budget: Long): String = buildString {
-    append(budget); entries.sortedBy { it.id }.forEach { append('|'); append(it.toEntry().fingerprint()) }
-}
-
 data class ImportRow(val ordinal: Int, val entry: TransactionEntity?, val state: String,
     val message: String = "", val raw: String = "")
 data class ImportPreview(val hash: String, val filename: String, val rows: List<ImportRow>) {
