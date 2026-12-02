@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.*
 import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.*
 import cn.edu.buaa.ledger.ui.components.*
+import cn.edu.buaa.ledger.ui.theme.LocalThemeColor
 import java.time.*
 import java.time.format.DateTimeFormatter
 
@@ -112,10 +114,9 @@ private fun LedgerFilterDialog(
                 Text("类别", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LedgerChip(category == null, { category = null }, label = { Text("全部类别") })
-                    campusCategories.filter { type == null || type == it.type }.forEach { item ->
-                        val label = if (type == null && item.name == "其他") {
-                            if (item.type == "income") "其他收入" else "其他支出"
-                        } else item.name
+                    val categories = campusCategories.filter { type == null || type == it.type }
+                    categories.sortedBy { it.name != "其他" }.forEach { item ->
+                        val label = if (type == null) filterCategoryLabel(item.code) else item.name
                         LedgerChip(category == item.code, { category = item.code }, label = { Text(label) })
                     }
                 }
@@ -126,10 +127,16 @@ private fun LedgerFilterDialog(
     )
 }
 
+private fun filterCategoryLabel(code: String): String = when (code) {
+    "other" -> "其他支出"
+    "other_income" -> "其他收入"
+    else -> categoryName(code)
+}
+
 private fun FilterSpec.scopeLabel(): String = listOfNotNull(
     day?.toString(),
     when (type) { "expense" -> "支出"; "income" -> "收入"; else -> null },
-    category?.let(::categoryName)
+    category?.let { if (type == null) filterCategoryLabel(it) else categoryName(it) }
 ).joinToString(" · ")
 
 @Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,
@@ -155,11 +162,9 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
                 FilterButton(filter, today) { showFilter = true }
             }
         }
+        item { MonthlyTotalsCard(monthTotal) }
         item {
             Panel {
-                Text("支出 ¥${monthTotal.expense.money()} · 收入 ¥${monthTotal.income.money()} · 结余 ¥${monthTotal.balance.money()}",
-                    style = MaterialTheme.typography.bodyMedium)
-                HorizontalDivider()
                 Row(Modifier.fillMaxWidth().clickable(onClick = onBudget).heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(when {
@@ -194,6 +199,33 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
             } }
         }
         if(entries.size>limit) item { OutlinedButton({limit+=50},Modifier.fillMaxWidth()) { Text("继续显示 · 共 ${entries.size} 笔") } }
+    }
+}
+
+@Composable
+private fun MonthlyTotalsCard(totals: Totals) {
+    val accent = LocalThemeColor.current
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color.Transparent) {
+        Column(
+            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(accent.start, accent.end))).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("本月支出", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                Icon(Icons.Outlined.FlightTakeoff, null, tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+            Money(totals.expense, Modifier.fillMaxWidth(), size = 36, color = Color.White)
+            HorizontalDivider(color = Color.White.copy(alpha = .28f))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for ((label, amount) in listOf("本月收入" to totals.income, "收支结余" to totals.balance)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        Money(amount, Modifier.fillMaxWidth(), size = 22, color = Color.White)
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -484,7 +484,6 @@ private fun RecordPage(
                     actionEnabled = raw.isNotBlank()) {
                     OutlinedTextField(raw, { onRawChange(it.take(2000)) }, Modifier.fillMaxWidth(),
                         label = { Text("粘贴或输入消费记录") },
-                        placeholder = { Text("例如：今天午餐 12.50 元") },
                         minLines = 6, shape = RoundedCornerShape(14.dp),
                         supportingText = { Text("${raw.length}/2000") })
                 }

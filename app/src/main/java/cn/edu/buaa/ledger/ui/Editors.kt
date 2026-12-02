@@ -67,7 +67,7 @@ import java.util.UUID
     var keepAdding by rememberSaveable { mutableStateOf(false) }
     var deleteConfirm by remember { mutableStateOf(false) }
     val context=LocalContext.current
-    if(deleteConfirm && original!=null) AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("删除这笔账目？")},text={Text("删除后预算、汇总与图表会重新计算。此操作无法撤销。")},
+    if(deleteConfirm && original!=null) AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("删除这笔账目？")},text={Text("删除后无法撤销。")},
         confirmButton={TextButton({onDelete(original.id);deleteConfirm=false;onClose()}){Text("删除账目",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton({deleteConfirm=false}){Text("保留")}})
     EditorFrame(if(page) "" else if(original!=null)"编辑账目" else if(parsed!=null || draft!=null)"核对账目" else "记账",
         "",busy,
@@ -105,12 +105,12 @@ import java.util.UUID
             Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) { Subtitle("录入原文");Text(raw,style=MaterialTheme.typography.bodyMedium) }
         }
         if(parsed!=null && parsed.amounts.size>1) {
-            Subtitle("检测到多个金额，请选出本次交易金额")
+            Subtitle("选择交易金额")
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) { parsed.amounts.forEach { candidate -> LedgerChip(amount==candidate,{amount=candidate;amountError=null},label={Text("¥$candidate")}) } }
         }
         OutlinedTextField(amount,{amount=it.take(12);amountError=null},Modifier.fillMaxWidth(),label={Text("金额（元）")},
             prefix={Text("¥ ")},textStyle=MaterialTheme.typography.headlineMedium.copy(fontSize=28.sp,lineHeight=36.sp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
-            singleLine=true,isError=amountError!=null,supportingText={Text(amountError?:"0.01～999999.99 元，最多两位小数")},shape=RoundedCornerShape(14.dp))
+            singleLine=true,isError=amountError!=null,supportingText=amountError?.let { message -> { Text(message) } },shape=RoundedCornerShape(14.dp))
         Text("选择类别",style=MaterialTheme.typography.titleMedium)
         val categories=campusCategories.filter{it.type==type}
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -129,11 +129,10 @@ import java.util.UUID
             } }
         }
         if(category in listOf("other", "other_income")) OutlinedTextField(customCategory,{customCategory=it.take(20)},
-            Modifier.fillMaxWidth(),label={Text("具体分类（可选）")},placeholder={Text("例如：社团活动")},
-            supportingText={Text("不填写则为其他，统计统一归入其他")},singleLine=true,shape=RoundedCornerShape(14.dp))
+            Modifier.fillMaxWidth(),label={Text("具体分类（可选）")},singleLine=true,shape=RoundedCornerShape(14.dp))
         Text("这笔账发生在",style=MaterialTheme.typography.titleMedium)
         OutlinedTextField(date,{date=it.take(10);dateError=null},Modifier.fillMaxWidth(),label={Text("日期 YYYY-MM-DD")},singleLine=true,
-            placeholder={Text(if(parsed!=null)"原文日期不明确，请选择" else "选择日期")},isError=dateError!=null,
+            isError=dateError!=null,
             supportingText={if(dateError!=null)Text(dateError!!)},shape=RoundedCornerShape(14.dp),trailingIcon={IconButton({
                 val current=runCatching{LocalDate.parse(date)}.getOrDefault(defaultDate)
                 DatePickerDialog(context,{_,y,m,d->date=LocalDate.of(y,m+1,d).toString();dateError=null},current.year,current.monthValue-1,current.dayOfMonth).show()
@@ -145,7 +144,7 @@ import java.util.UUID
         else {
             OutlinedTextField(transactionTime,{transactionTime=it.take(5);timeError=null},Modifier.fillMaxWidth(),
                 label={Text("具体时间 HH:mm")},singleLine=true,isError=timeError!=null,
-                supportingText={Text(timeError ?: "实际交易发生时间 · $transactionZone")},shape=RoundedCornerShape(14.dp),
+                supportingText=timeError?.let { message -> { Text(message) } },shape=RoundedCornerShape(14.dp),
                 trailingIcon={IconButton({
                     val current=runCatching {LocalTime.parse(transactionTime)}.getOrDefault(LocalTime.now())
                     TimePickerDialog(context,{_,h,m->transactionTime=String.format(java.util.Locale.ROOT,"%02d:%02d",h,m);timeError=null},current.hour,current.minute,true).show()
@@ -153,7 +152,7 @@ import java.util.UUID
             TextButton({transactionTime="";transactionZone="";timeError=null}) {Text("仅记录日期")}
         }
         if(parsed!=null && parsed.dates.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) { parsed.dates.forEach { candidate -> LedgerChip(date==candidate,{date=candidate;dateError=null},label={Text(candidate)}) } }
-        OutlinedTextField(note,{note=it.take(200)},Modifier.fillMaxWidth(),label={Text("备注")},placeholder={Text("例如：学一食堂午餐")},minLines=2,
+        OutlinedTextField(note,{note=it.take(200)},Modifier.fillMaxWidth(),label={Text("备注")},minLines=2,
             supportingText={Text("${note.length}/200")},shape=RoundedCornerShape(14.dp))
         if(original?.sourceText?.isNotBlank()==true && raw.isBlank()) Panel { Subtitle("录入来源 · ${original.sourceType}");Text(original.sourceText,style=MaterialTheme.typography.bodyMedium) }
         if(original==null && draft==null && parsed==null) Row(Modifier.fillMaxWidth().clickable {keepAdding=!keepAdding},verticalAlignment=Alignment.CenterVertically) { Checkbox(keepAdding,{keepAdding=it});Text("保存后继续记下一笔",style=MaterialTheme.typography.bodyMedium) }
@@ -183,7 +182,7 @@ import java.util.UUID
         }
         OutlinedTextField(value,{value=it.take(12);error=null},Modifier.fillMaxWidth(),label={Text("预算（元）")},prefix={Text("¥ ")},
             singleLine=true,textStyle=MaterialTheme.typography.headlineMedium.copy(fontSize=28.sp,lineHeight=36.sp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
-            shape=RoundedCornerShape(14.dp),isError=error!=null,supportingText={Text(error?:"0.01～999999.99 元")})
+            shape=RoundedCornerShape(14.dp),isError=error!=null,supportingText=error?.let { message -> { Text(message) } })
     }
 }
 
@@ -353,7 +352,7 @@ private fun PlanDateField(label: String, value: String, fallback: LocalDate, onC
     var basis by rememberSaveable {mutableStateOf(saved?.statisticsSnapshot?:signature)}
     var generatedAt by rememberSaveable {mutableLongStateOf(saved?.generatedAt?:System.currentTimeMillis())}
     var confirm by remember {mutableStateOf(false)}
-    if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("按最新账目重新生成？")},text={Text("将替换当前编辑框内容。点击“保存回顾”后才会覆盖已保存的回顾。")},
+    if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("按最新账目重新生成？")},text={Text("将替换当前草稿。")},
         confirmButton={TextButton({body=generate();basis=signature;generatedAt=System.currentTimeMillis();confirm=false}){Text("重新生成")}},dismissButton={TextButton({confirm=false}){Text("保留编辑")}})
     EditorFrame("","$month · 全月",busy,"保存回顾",{onSave(ReviewEntity(month.toString(),body,basis,generatedAt))}, fullPage = true) {
         Panel {
@@ -363,7 +362,7 @@ private fun PlanDateField(label: String, value: String, fallback: LocalDate, onC
             Subtitle(if(budget==0L)"尚未设置月度预算" else "预算 ¥${budget.money()} · 剩余额度 ¥${(budget-totals.expense).money()}")
             entries.filter{it.type=="expense"}.groupBy{it.categoryCode}.forEach{(code,list)->TextButton({onDetails(code)},contentPadding=PaddingValues(0.dp)) {Text("${categoryName(code)} ¥${list.sumOf{it.amountCents}.money()}");Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp))}}
         }
-        if(basis!=signature) FieldError("账目或预算已更新，可重新生成回顾。")
+        if(basis!=signature) FieldError("账目或预算已更新")
         OutlinedTextField(body,{body=it.take(10000)},Modifier.fillMaxWidth(),label={Text("回顾")},minLines=12,shape=RoundedCornerShape(14.dp),supportingText={Text("${body.length}/10000")})
         OutlinedButton({confirm=true},Modifier.fillMaxWidth(),enabled=!busy){Icon(Icons.Outlined.Refresh,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("按当前账目重新生成")}
     }
