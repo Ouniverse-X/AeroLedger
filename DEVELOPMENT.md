@@ -85,7 +85,7 @@ Compose Preview 基线位于 `ui/DesignPreviews.kt`。产品结构和业务边�
 
 保持现有单模块结构；数据库新增字段须通过显式迁移保留旧数据。`domain/EntryDraft` 表示可编辑提案；`data/EntryDrafts` 统一手动、文本、缴费和识图预填；`domain/CategoryCatalog` 是类别代码与显示名称的共同来源。新增手动字段时，应同步更新草稿与共用 `EntryEditor`。
 
-图片识别的流程、模型接口及设备验证见 [图片识别文档](IMAGE_RECOGNITION.md)。
+`RecognitionViewModel.recognize(uri)` 读取相册选图结果，调用端侧 ML Kit 中文 OCR，再由 `ReceiptParser.singleDraft(lines)` 生成待核对草稿。
 
 运行 `gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug`，并运行 `scripts/test-core.sh`。API 35 上通过 `ReceiptUiTests` 验证相册选图的识别和确认流程。建议在飞行模式下复验端侧识别。
 

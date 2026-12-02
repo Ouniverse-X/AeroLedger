@@ -21,7 +21,7 @@ data class RecognitionState(
     val sourceName: String? = null
 ) : Serializable
 
-class RecognitionViewModel(private val application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
+class RecognitionViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     val state = savedState.getStateFlow("image-entry", RecognitionState())
     private val working = MutableStateFlow(false)
     val busy = working.asStateFlow()
@@ -50,8 +50,6 @@ class RecognitionViewModel(private val application: Application, private val sav
                     val image = reader.readForSession(uri)
                     source = image.sourceName
                     try {
-                        val regions = YoloReceiptDetector.locate(application, image.bitmap)
-                        require(regions.size <= 1) { MULTIPLE_RECEIPTS }
                         val lines = ChineseOcrEngine().use { it.recognizeReceipt(image.bitmap) }
                         require(lines.any { it.text.isNotBlank() }) { "未识别到文字，请重选清晰的账单图片" }
                         require(lines.sumOf { it.text.length } <= 12000) { "图片文字过多，请裁剪目标账单后重试" }
