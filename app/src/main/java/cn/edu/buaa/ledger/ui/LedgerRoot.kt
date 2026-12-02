@@ -57,6 +57,7 @@ private const val RECORD_PAGE = "记账"
 private const val TEXT_REVIEW_PAGE = "核对账目"
 private const val BUDGET_PAGE = "月度预算"
 private const val REVIEW_PAGE = "月度回顾"
+private const val ANNUAL_REVIEW_PAGE = "年度回顾"
 private const val BILL_DETAILS_PAGE = "账单明细"
 private const val IMPORT_RESULT_PAGE = "导入结果"
 private const val EDIT_ENTRY_PREFIX = "edit-entry:"
@@ -139,7 +140,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
             }
             return
         }
-        if (settingsPage in listOf(RECORD_PAGE, BUDGET_PAGE, REVIEW_PAGE) ||
+        if (settingsPage in listOf(RECORD_PAGE, BUDGET_PAGE, REVIEW_PAGE, ANNUAL_REVIEW_PAGE) ||
             settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true) {
             if (!busy) closeLedgerPage()
             return
@@ -442,6 +443,11 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         filter.month, data.budget(filter.month), busy,
                         expense = data.monthEntries(filter.month).totals().expense
                     ) { vm.setBudget(filter.month, it, ::closeLedgerPage) }
+                    page == ANNUAL_REVIEW_PAGE -> Column(Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.DateRange)
+                    }
                     page == REVIEW_PAGE -> ReviewEditor(statisticsFilter.month, data, busy,
                         { vm.saveReview(it, ::closeLedgerPage) }, { code ->
                             openBillDetails(FilterSpec(statisticsFilter.month,
@@ -453,7 +459,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     }
                     tab==Destination.STATISTICS->pageStateHolder.SaveableStateProvider(Destination.STATISTICS.name) {
                         StatisticsScreen(data, statisticsFilter, ::changeStatistics,
-                            ::openBillDetails, { settingsPage = REVIEW_PAGE })
+                            ::openBillDetails, { settingsPage = REVIEW_PAGE }, { settingsPage = ANNUAL_REVIEW_PAGE })
                     }
                     tab==Destination.PLANS->PaymentsScreen(data, busy,
                         { settingsPage = "$PLAN_DETAILS_PREFIX${it.id}" },

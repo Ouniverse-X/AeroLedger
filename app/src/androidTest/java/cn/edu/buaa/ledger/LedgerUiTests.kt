@@ -297,6 +297,27 @@ class LedgerUiTests {
         }
     }
 
+    @Test fun monthPickerAndReviewNavigation() {
+        awaitNavigation()
+        val month = java.time.YearMonth.now()
+        compose.onNodeWithText("${month.year} 年 ${month.monthValue} 月").performClick()
+        compose.onNodeWithText("选择月份").assertIsDisplayed()
+        compose.onNodeWithText("1月").assertExists()
+        compose.onNodeWithText("12月").assertExists()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithTag("nav-STATISTICS").performClick()
+        compose.onNodeWithText("回顾").performClick()
+        compose.onNodeWithText("月度回顾").performClick()
+        compose.onNodeWithText("保存回顾").assertIsDisplayed()
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.onNodeWithText("年度回顾").performClick()
+        compose.onNodeWithText("暂未开放").assertIsDisplayed()
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.onNodeWithText("回顾").assertIsSelected()
+        compose.onNodeWithText("趋势").performClick()
+        compose.onNodeWithText("月度收支趋势").assertIsDisplayed()
+    }
+
     @Test fun homeShowsFiveRecentBillsAndDetailsKeepFilters() {
         awaitNavigation()
         val app = ApplicationProvider.getApplicationContext<LedgerApp>()

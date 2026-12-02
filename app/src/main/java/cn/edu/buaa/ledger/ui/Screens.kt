@@ -5,6 +5,10 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -25,29 +29,112 @@ import cn.edu.buaa.ledger.ui.theme.LocalThemeColor
 import java.time.*
 import java.time.format.DateTimeFormatter
 
-@Composable fun MonthPicker(filter: FilterSpec, change: (FilterSpec) -> Unit, latestDate: LocalDate? = null, showDay: Boolean = false) {
-    val context=LocalContext.current
-    Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
-            IconButton({ if(filter.month.year>1900 || filter.month.monthValue>1) change(filter.copy(month=filter.month.minusMonths(1),day=null)) }) {
-                Icon(Icons.Outlined.ChevronLeft,"上个月")
+@Composable
+fun MonthPicker(
+    filter: FilterSpec,
+    change: (FilterSpec) -> Unit,
+    latestDate: LocalDate? = null,
+    showDay: Boolean = false
+) {
+    val latest = latestDate?.let(YearMonth::from) ?: YearMonth.of(2100, 12)
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (open) MonthSelectionDialog(filter.month, latest, { open = false }) { month ->
+        change(filter.copy(month = month, day = null))
+        open = false
+    }
+    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ change(filter.copy(month = filter.month.minusMonths(1), day = null)) },
+                enabled = filter.month > YearMonth.of(1900, 1)) {
+                Icon(Icons.Outlined.ChevronLeft, "上个月")
             }
-            TextButton({
-                DatePickerDialog(context,{_,y,m,_->change(filter.copy(month=minOf(YearMonth.of(y,m+1),latestDate?.let(YearMonth::from) ?: YearMonth.of(2100,12)),day=null))},filter.month.year,filter.month.monthValue-1,1)
-                    .apply { setTitle("选择月份（忽略日）"); datePicker.minDate=LocalDate.of(1900,1,1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(); datePicker.maxDate=(latestDate ?: LocalDate.of(2100,12,31)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.show()
-            },modifier=Modifier.weight(1f)) {
-                Icon(Icons.Outlined.CalendarMonth,null,Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            TextButton({ open = true }, Modifier.weight(1f)) {
+                Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 val day = filter.day?.takeIf { showDay }
                 Text(
                     if (day == null) "${filter.month.year} 年 ${filter.month.monthValue} 月"
                     else "${day.year} 年 ${day.monthValue} 月 ${day.dayOfMonth} 日",
                     style = MaterialTheme.typography.titleMedium
                 )
-                Icon(Icons.Outlined.ExpandMore,null,Modifier.size(18.dp))
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
             }
-            IconButton({change(filter.copy(month=filter.month.plusMonths(1),day=null))}, enabled=filter.month < (latestDate?.let(YearMonth::from) ?: YearMonth.of(2100,12))) { Icon(Icons.Outlined.ChevronRight,"下个月") }
+            IconButton({ change(filter.copy(month = filter.month.plusMonths(1), day = null)) },
+                enabled = filter.month < latest) {
+                Icon(Icons.Outlined.ChevronRight, "下个月")
+            }
         }
     }
+}
+
+@Composable
+private fun MonthSelectionDialog(
+    initial: YearMonth,
+    latest: YearMonth,
+    onDismiss: () -> Unit,
+    onApply: (YearMonth) -> Unit
+) {
+    var year by rememberSaveable { mutableIntStateOf(initial.year) }
+    var month by rememberSaveable { mutableIntStateOf(initial.monthValue) }
+    var selectingYear by rememberSaveable { mutableStateOf(false) }
+    val selected = YearMonth.of(year, month)
+    fun selectYear(value: Int) {
+        year = value
+        if (year == latest.year) month = minOf(month, latest.monthValue)
+        selectingYear = false
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择月份") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ selectYear(year - 1) }, enabled = year > 1900) {
+                        Icon(Icons.Outlined.ChevronLeft, "上一年")
+                    }
+                    TextButton({ selectingYear = !selectingYear }, Modifier.weight(1f)) {
+                        Text("$year 年")
+                        Icon(Icons.Outlined.ExpandMore, null)
+                    }
+                    IconButton({ selectYear(year + 1) }, enabled = year < latest.year) {
+                        Icon(Icons.Outlined.ChevronRight, "下一年")
+                    }
+                }
+                if (selectingYear) {
+                    val years = (1900..latest.year).toList()
+                    LazyColumn(Modifier.height(220.dp),
+                        state = rememberLazyListState((year - 1900 - 2).coerceAtLeast(0))) {
+                        items(years) { item ->
+                            TextButton({ selectYear(item) }, Modifier.fillMaxWidth()) { Text("$item 年") }
+                        }
+                    }
+                } else {
+                    (1..12).chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { value ->
+                                val enabled = YearMonth.of(year, value) <= latest
+                                val active = month == value
+                                Surface(
+                                    modifier = Modifier.weight(1f).height(48.dp).selectable(
+                                        selected = active, enabled = enabled, role = Role.Button,
+                                        onClick = { month = value }),
+                                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("${value}月", color = if (enabled) MaterialTheme.colorScheme.onSurface
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("取消") } },
+        confirmButton = { TextButton({ onApply(selected) }, enabled = selected <= latest) { Text("确定") } }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -248,9 +335,22 @@ fun BillDetailsScreen(
             }
         }
         item {
-            Panel {
-                Text("$range · ${visibleEntries.size} 笔", style = MaterialTheme.typography.titleMedium)
-                Text("支出 ¥${totals.expense.money()} · 收入 ¥${totals.income.money()}")
+            val accent = LocalThemeColor.current
+            Surface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
+                Column(Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(accent.start, accent.end))).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("$range · ${visibleEntries.size} 笔", color = Color.White,
+                        style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        listOf("支出" to totals.expense, "收入" to totals.income).forEach { (label, amount) ->
+                            Column(Modifier.weight(1f)) {
+                                Text(label, color = Color.White.copy(alpha = .9f))
+                                Money(amount, Modifier.fillMaxWidth(), size = 24, color = Color.White)
+                            }
+                        }
+                    }
+                }
             }
         }
         billRows(visibleEntries, limit, onEntry) { limit += 50 }
@@ -324,10 +424,12 @@ fun StatisticsScreen(
     filter: FilterSpec,
     change: (FilterSpec) -> Unit,
     onDetails: (FilterSpec) -> Unit,
-    onReview: () -> Unit
+    onReview: () -> Unit,
+    onAnnualReview: () -> Unit
 ) {
     val today = rememberDeviceDate()
-    var trend by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    val trend = section == 1
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var showRange by rememberSaveable { mutableStateOf(false) }
     var selectedStart by rememberSaveable { mutableStateOf<String?>(null) }
@@ -350,6 +452,32 @@ fun StatisticsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("构成" to Icons.Outlined.DonutLarge, "趋势" to Icons.Outlined.ShowChart,
+                    "回顾" to Icons.Outlined.AutoStories).forEachIndexed { index, (label, icon) ->
+                    val selected = section == index
+                    Surface(
+                        Modifier.weight(1f).height(72.dp).selectable(selected, role = Role.Tab,
+                            onClick = { section = index }),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, null, tint = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(4.dp))
+                            Text(label, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
+        }
+        if (section == 2) {
+            item { ReviewNavigationCard("月度回顾", Icons.Outlined.CalendarMonth, false, onReview) }
+            item { ReviewNavigationCard("年度回顾", Icons.Outlined.DateRange, true, onAnnualReview) }
+        } else item {
             if (trend) {
                 OutlinedButton({ showRange = true }, Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp))
@@ -361,13 +489,6 @@ fun StatisticsScreen(
                     Box(Modifier.weight(1f)) { MonthPicker(filter, change, today, showDay = true) }
                     FilterButton(filter, today) { showFilter = true }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LedgerChip(!trend, { trend = false }, label = { Text("构成") })
-                LedgerChip(trend, { trend = true }, label = { Text("趋势") })
-                Spacer(Modifier.weight(1f))
-                TextButton(onReview) { Text("月度回顾") }
             }
         }
         if (trend) {
@@ -383,7 +504,7 @@ fun StatisticsScreen(
                     onDetails(FilterSpec(month, type = trendType))
                 }
             }
-        } else {
+        } else if (section == 0) {
             val scope = filter.scopeLabel()
             if (scope.isNotEmpty()) item { Subtitle(scope) }
             item {
@@ -391,6 +512,29 @@ fun StatisticsScreen(
                     onDetails(filter.copy(category = code, type = "expense"))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReviewNavigationCard(
+    title: String,
+    icon: ImageVector,
+    annual: Boolean,
+    onClick: () -> Unit
+) {
+    val accent = LocalThemeColor.current
+    val colors = if (annual) listOf(lerp(accent.end, Color.Black, .16f), accent.start)
+        else listOf(accent.start, accent.end)
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
+        Row(
+            Modifier.fillMaxWidth().background(Brush.linearGradient(colors)).height(116.dp).padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Icon(icon, null, Modifier.size(36.dp), tint = Color.White)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = Color.White)
+            Icon(Icons.Outlined.ChevronRight, null, tint = Color.White)
         }
     }
 }
