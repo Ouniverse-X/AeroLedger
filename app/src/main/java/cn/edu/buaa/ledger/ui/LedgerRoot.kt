@@ -129,7 +129,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     }
     val recognition: RecognitionViewModel = viewModel()
     fun closeLedgerPage() {
-        if (settingsPage == RECORD_PAGE) recognition.clear()
+        if (settingsPage == RECORD_PAGE || settingsPage == TEXT_REVIEW_PAGE) recognition.clear()
         settingsPage?.let(pageStateHolder::removeState)
         if (settingsPage == TEXT_REVIEW_PAGE) pageStateHolder.removeState(RECORD_PAGE)
         settingsPage = if (settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true && editFromDetails) {

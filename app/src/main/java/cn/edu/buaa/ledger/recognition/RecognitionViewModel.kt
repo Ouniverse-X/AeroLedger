@@ -21,7 +21,7 @@ data class RecognitionState(
     val sourceName: String? = null
 ) : Serializable
 
-class RecognitionViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
+class RecognitionViewModel(private val application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     val state = savedState.getStateFlow("image-entry", RecognitionState())
     private val working = MutableStateFlow(false)
     val busy = working.asStateFlow()
@@ -46,18 +46,21 @@ class RecognitionViewModel(application: Application, private val savedState: Sav
             var source: String? = null
             var accepted = false
             try {
-                val lines = withContext(Dispatchers.Default) {
+                val draft = withContext(Dispatchers.Default) {
                     val image = reader.readForSession(uri)
                     source = image.sourceName
                     try {
-                        ChineseOcrEngine().use { it.recognizeReceipt(image.bitmap) }
+                        val regions = YoloReceiptDetector.locate(application, image.bitmap)
+                        require(regions.size <= 1) { MULTIPLE_RECEIPTS }
+                        val lines = ChineseOcrEngine().use { it.recognizeReceipt(image.bitmap) }
+                        require(lines.any { it.text.isNotBlank() }) { "未识别到文字，请重选清晰的账单图片" }
+                        require(lines.sumOf { it.text.length } <= 12000) { "图片文字过多，请裁剪目标账单后重试" }
+                        parser.singleDraft(lines)
                     } finally {
                         image.bitmap.recycle()
                     }
                 }
-                require(lines.any { it.text.isNotBlank() }) { "未识别到文字，请重选清晰的账单图片" }
-                require(lines.sumOf { it.text.length } <= 12000) { "图片文字过多，请裁剪目标账单后重试" }
-                update(RecognitionState(parser.singleDraft(lines), sourceName = source))
+                update(RecognitionState(draft, sourceName = source))
                 accepted = true
                 reader.deleteSource(previous.sourceName)
             } catch (cancelled: CancellationException) {
