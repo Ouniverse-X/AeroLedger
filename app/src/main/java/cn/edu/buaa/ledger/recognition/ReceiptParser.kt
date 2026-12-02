@@ -7,6 +7,8 @@ import java.io.Serializable
 import java.time.LocalDate
 import java.util.Locale
 
+internal const val MULTIPLE_RECEIPTS = "您选择的图片可能包含多笔账单，请裁剪或重选"
+
 data class ReceiptCandidate(val draft: EntryDraft, val selected: Boolean = false, val saved: Boolean = false) : Serializable
 
 /** Extracts conservative, editable suggestions. It cannot write to the ledger. */
@@ -21,13 +23,25 @@ class ReceiptParser {
 
     fun candidates(lines: List<OcrLine>): List<ReceiptCandidate> {
         val rows = layout.rows(lines)
-        val year = Regex("(20\\d{2})年\\s*\\d{1,2}月").find(rows.take(10).joinToString(" ") { it.text })?.groupValues?.get(1)?.toInt()
+        val year = inheritedYear(rows)
         val regions = layout.regions(rows)
         require(regions.size <= 20) { "图片包含超过20个订单区域，请裁剪目标订单后重试。" }
         return regions.map { region ->
             val draft = extract(region, year)
             ReceiptCandidate(draft, selected = draft.amount.isNotEmpty() && draft.date.isNotEmpty() && draft.prompts.size == 1)
         }
+    }
+
+    private fun inheritedYear(rows: List<ReceiptRow>): Int? =
+        Regex("(20\\d{2})年\\s*\\d{1,2}月").find(rows.take(10).joinToString(" ") { it.text })?.groupValues?.get(1)?.toInt()
+
+
+    fun singleDraft(lines: List<OcrLine>): EntryDraft {
+        val rows = layout.rows(lines)
+        val regions = layout.regions(rows)
+        require(regions.size == 1) { MULTIPLE_RECEIPTS }
+        val year = inheritedYear(rows)
+        return extract(regions.single(), year)
     }
 
     fun draft(lines: List<OcrLine>): EntryDraft {
