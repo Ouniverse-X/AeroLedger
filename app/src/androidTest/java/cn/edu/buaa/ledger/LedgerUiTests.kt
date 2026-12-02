@@ -268,6 +268,41 @@ class LedgerUiTests {
         compose.onNodeWithText("金额（元）").assertTextContains("8.50")
     }
 
+    @Test fun incomeCompositionOpensOnlySelectedMonthAndCategory() {
+        awaitNavigation()
+        val app = ApplicationProvider.getApplicationContext<LedgerApp>()
+        val date = java.time.LocalDate.now()
+        val id = java.util.UUID.randomUUID().toString()
+        val records = listOf(
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$id-in", "income", 1200, date.toEpochDay(), "work", "$id-in"
+            ),
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$id-out", "expense", 500, date.toEpochDay(), "food", "$id-out"
+            ),
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$id-old", "income", 900, date.minusMonths(1).toEpochDay(), "work", "$id-old"
+            )
+        )
+        try {
+            runBlocking { records.forEach { app.repository.saveEntry(it) } }
+            compose.onNodeWithTag("nav-STATISTICS").performClick()
+            compose.onNodeWithText("支出构成").assertExists()
+            compose.onNodeWithContentDescription("筛选").assertDoesNotExist()
+            compose.onNodeWithText("收入").performClick()
+            compose.onNodeWithText("收入构成").assertExists()
+            compose.onNodeWithText("兼职").performScrollTo().performClick()
+            compose.onNodeWithText("查看兼职明细").performScrollTo().performClick()
+            compose.onNodeWithTag("bill-details-list").performScrollToNode(hasText("$id-in"))
+            compose.onNodeWithText("$id-out").assertDoesNotExist()
+            compose.onNodeWithText("$id-old").assertDoesNotExist()
+            compose.onNodeWithTag("settings-back").performClick()
+            compose.onNodeWithText("收入").assertIsSelected()
+        } finally {
+            runBlocking { records.forEach { app.repository.dao.deleteTransaction(it.id) } }
+        }
+    }
+
     @Test fun trendDetailsAllowEditsAndReturnToTrend() {
         awaitNavigation()
         val app = ApplicationProvider.getApplicationContext<LedgerApp>()

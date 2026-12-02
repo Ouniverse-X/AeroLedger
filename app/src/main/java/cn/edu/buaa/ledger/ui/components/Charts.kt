@@ -31,8 +31,9 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.*
 
-@Composable fun CategoryDonut(entries: List<TransactionEntity>, onDetails: (String) -> Unit) {
-    val groups = entries.filter { it.type=="expense" }.groupBy { it.categoryCode }
+@Composable fun CategoryDonut(entries: List<TransactionEntity>, type: String, onDetails: (String) -> Unit) {
+    val label = if (type == "income") "收入" else "支出"
+    val groups = entries.filter { it.type == type }.groupBy { it.categoryCode }
         .mapValues { (_,v) -> v.sumOf { it.amountCents } }.toList().sortedByDescending { it.second }
     val total = groups.sumOf { it.second }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -41,10 +42,10 @@ import kotlin.math.*
     LaunchedEffect(groups) { motion.snapTo(0f); motion.animateTo(1f,tween(350)) }
     val track = MaterialTheme.colorScheme.outlineVariant
     Panel {
-        Text("支出构成", style = MaterialTheme.typography.titleLarge)
+        Text("${label}构成", style = MaterialTheme.typography.titleLarge)
         Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment=Alignment.Center) {
             Canvas(Modifier.size(225.dp).semantics {
-                contentDescription="支出分类图，合计${total.money()}元。"+groups.joinToString { "${categoryName(it.first)}${it.second.money()}元" }
+                contentDescription="${label}分类图，合计${total.money()}元。"+groups.joinToString { "${categoryName(it.first)}${it.second.money()}元" }
             }.pointerInput(groups) {
                 detectTapGestures { point ->
                     val x=point.x-size.width/2f; val y=point.y-size.height/2f
@@ -71,7 +72,7 @@ import kotlin.math.*
                 }
             }
             Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.width(160.dp)) {
-                Subtitle(selected?.let(::categoryName) ?: "分类支出合计")
+                Subtitle(selected?.let(::categoryName) ?: "${label}合计")
                 Spacer(Modifier.height(7.dp))
                 Money(groups.firstOrNull { it.first==selected }?.second ?: total, size=27)
                 groups.firstOrNull { it.first == selected }?.let { (_, value) ->
@@ -80,7 +81,7 @@ import kotlin.math.*
                 }
             }
         }
-        if (total == 0L) Subtitle("暂无支出")
+        if (total == 0L) Subtitle("暂无$label")
         groups.forEach { (code,value) ->
             Surface(Modifier.fillMaxWidth().clickable { selected=if(selected==code) null else code },
                 color=if(selected==code) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,shape=RoundedCornerShape(12.dp)) {

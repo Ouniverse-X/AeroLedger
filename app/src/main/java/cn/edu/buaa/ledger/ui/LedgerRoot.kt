@@ -177,9 +177,9 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     LaunchedEffect(dark) {onDark(dark)}
     var tab by rememberSaveable {mutableStateOf(Destination.BILLS)}
     var filter by remember { mutableStateOf(vm.billsFilter.copy(day = null)) }
-    var statisticsFilter by remember { mutableStateOf(vm.statisticsFilter) }
+    var statisticsFilter by remember { mutableStateOf(FilterSpec(vm.statisticsFilter.month)) }
     fun change(next: FilterSpec) { filter = next.copy(day = null); vm.billsFilter = filter }
-    fun changeStatistics(next: FilterSpec) { statisticsFilter = next; vm.statisticsFilter = next }
+    fun changeStatistics(next: FilterSpec) { statisticsFilter = FilterSpec(next.month); vm.statisticsFilter = statisticsFilter }
     val today = rememberDeviceDate()
     var lastToday by remember { mutableStateOf(today) }
     LaunchedEffect(today) {

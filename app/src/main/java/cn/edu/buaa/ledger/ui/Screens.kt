@@ -33,8 +33,7 @@ import java.time.format.DateTimeFormatter
 fun MonthPicker(
     filter: FilterSpec,
     change: (FilterSpec) -> Unit,
-    latestDate: LocalDate? = null,
-    showDay: Boolean = false
+    latestDate: LocalDate? = null
 ) {
     val latest = latestDate?.let(YearMonth::from) ?: YearMonth.of(2100, 12)
     var open by rememberSaveable { mutableStateOf(false) }
@@ -51,12 +50,8 @@ fun MonthPicker(
             TextButton({ open = true }, Modifier.weight(1f)) {
                 Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                val day = filter.day?.takeIf { showDay }
-                Text(
-                    if (day == null) "${filter.month.year} 年 ${filter.month.monthValue} 月"
-                    else "${day.year} 年 ${day.monthValue} 月 ${day.dayOfMonth} 日",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Text("${filter.month.year} 年 ${filter.month.monthValue} 月",
+                    style = MaterialTheme.typography.titleMedium)
                 Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
             }
             IconButton({ change(filter.copy(month = filter.month.plusMonths(1), day = null)) },
@@ -181,47 +176,16 @@ private fun FilterButton(filter: FilterSpec, today: LocalDate, onClick: () -> Un
 @Composable
 private fun LedgerFilterDialog(
     applied: FilterSpec,
-    today: LocalDate,
     onDismiss: () -> Unit,
-    allowDate: Boolean = true,
     onApply: (FilterSpec) -> Unit
 ) {
-    val context = LocalContext.current
-    var month by rememberSaveable { mutableStateOf(applied.month.toString()) }
-    var day by rememberSaveable { mutableStateOf(applied.day?.toString()) }
     var type by rememberSaveable { mutableStateOf(applied.type) }
     var category by rememberSaveable { mutableStateOf(applied.category) }
-    val draft = FilterSpec(YearMonth.parse(month), day?.let(LocalDate::parse), type, category)
-    fun update(next: FilterSpec) {
-        month = next.month.toString()
-        day = next.day?.toString()
-        type = next.type
-        category = next.category
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("筛选") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (allowDate) {
-                    Text("日期", style = MaterialTheme.typography.titleSmall)
-                    MonthPicker(draft, ::update, today)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LedgerChip(day == null, { day = null }, label = { Text("整月") })
-                        LedgerChip(day != null, {
-                            val selected = draft.day ?: draft.month.atDay(1)
-                            DatePickerDialog(context, { _, y, m, d ->
-                                val date = LocalDate.of(y, m + 1, d)
-                                update(draft.copy(month = YearMonth.from(date), day = date))
-                            }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
-                                val zone = ZoneId.systemDefault()
-                                datePicker.minDate = LocalDate.of(1900, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-                                datePicker.maxDate = today.atStartOfDay(zone).toInstant().toEpochMilli()
-                            }.show()
-                        }, label = { Text(draft.day?.toString() ?: "按日") })
-                    }
-                }
                 Text("收支类型", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(null to "全部收支", "expense" to "支出", "income" to "收入").forEach { (value, label) ->
@@ -244,8 +208,8 @@ private fun LedgerFilterDialog(
                 }
             }
         },
-        dismissButton = { TextButton({ update(FilterSpec(if (allowDate) YearMonth.from(today) else applied.month)) }) { Text("重置") } },
-        confirmButton = { TextButton({ onApply(draft) }) { Text("应用") } }
+        dismissButton = { TextButton({ type = null; category = null }) { Text("重置") } },
+        confirmButton = { TextButton({ onApply(applied.copy(type = type, category = category)) }) { Text("应用") } }
     )
 }
 
@@ -255,12 +219,6 @@ private fun filterCategoryLabel(code: String): String = when (code) {
     else -> categoryName(code)
 }
 
-private fun FilterSpec.scopeLabel(): String = listOfNotNull(
-    day?.toString(),
-    when (type) { "expense" -> "支出"; "income" -> "收入"; else -> null },
-    category?.let { if (type == null) filterCategoryLabel(it) else categoryName(it) }
-).joinToString(" · ")
-
 @Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,
     onBudget:()->Unit,onAll: (FilterSpec) -> Unit) {
     val today=rememberDeviceDate()
@@ -268,7 +226,7 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
     val budget = data.budget(filter.month)
     val entries = filter.select(data.entries)
     var showFilter by rememberSaveable { mutableStateOf(false) }
-    if (showFilter) LedgerFilterDialog(filter, today, { showFilter = false }, allowDate = false) {
+    if (showFilter) LedgerFilterDialog(filter, { showFilter = false }) {
         change(it)
         showFilter = false
     }
@@ -430,7 +388,7 @@ fun StatisticsScreen(
     val today = rememberDeviceDate()
     var section by rememberSaveable { mutableIntStateOf(0) }
     val trend = section == 1
-    var showFilter by rememberSaveable { mutableStateOf(false) }
+    var compositionType by rememberSaveable { mutableStateOf("expense") }
     var showRange by rememberSaveable { mutableStateOf(false) }
     var selectedStart by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedEnd by rememberSaveable { mutableStateOf<String?>(null) }
@@ -438,10 +396,6 @@ fun StatisticsScreen(
     val currentMonth = YearMonth.from(today)
     val end = selectedEnd?.let(YearMonth::parse)?.coerceAtMost(currentMonth) ?: currentMonth
     val start = (selectedStart?.let(YearMonth::parse) ?: currentMonth.withMonth(1)).coerceAtMost(end)
-    if (showFilter) LedgerFilterDialog(filter, today, { showFilter = false }) {
-        change(it)
-        showFilter = false
-    }
     if (showRange) TrendRangeDialog(start, end, today, { showRange = false }) { first, last ->
         selectedStart = first?.toString()
         selectedEnd = last?.toString()
@@ -485,10 +439,7 @@ fun StatisticsScreen(
                     Text("$start 至 $end")
                 }
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { MonthPicker(filter, change, today, showDay = true) }
-                    FilterButton(filter, today) { showFilter = true }
-                }
+                MonthPicker(FilterSpec(filter.month), change, today)
             }
         }
         if (trend) {
@@ -505,11 +456,19 @@ fun StatisticsScreen(
                 }
             }
         } else if (section == 0) {
-            val scope = filter.scopeLabel()
-            if (scope.isNotEmpty()) item { Subtitle(scope) }
             item {
-                CategoryDonut(filter.select(data.entries)) { code ->
-                    onDetails(filter.copy(category = code, type = "expense"))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("expense" to "支出", "income" to "收入").forEach { (type, label) ->
+                        LedgerChip(compositionType == type, { compositionType = type }, label = { Text(label) })
+                    }
+                }
+            }
+            item {
+                val composition = FilterSpec(filter.month, type = compositionType)
+                key(compositionType) {
+                    CategoryDonut(composition.select(data.entries), compositionType) { code ->
+                        onDetails(composition.copy(category = code))
+                    }
                 }
             }
         }
