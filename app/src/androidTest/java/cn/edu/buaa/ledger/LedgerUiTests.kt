@@ -62,6 +62,33 @@ class LedgerUiTests {
             } else {
                 compose.onNodeWithText("开启缴费计划通知").assertDoesNotExist()
             }
+            val planCard = hasTestTag("payment-plan-${saved.id}")
+            fun openPlanMenu() {
+                compose.onNodeWithTag("plans-list").performScrollToNode(planCard)
+                compose.onNode(hasContentDescription("计划选项") and hasAnyAncestor(planCard)).performClick()
+            }
+            openPlanMenu()
+            compose.onNodeWithText("查看计划详情").performClick()
+            compose.onNodeWithText("计划详情").assertIsDisplayed()
+            compose.onNodeWithTag("nav-PLANS").assertDoesNotExist()
+            compose.onNodeWithText("待缴").assertDoesNotExist()
+            toggle.performScrollTo().performClick()
+            compose.onNodeWithText("已关闭").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("缴费计划已保存").assertDoesNotExist()
+            org.junit.Assert.assertFalse(runBlocking { app.repository.dao.plan(saved.id)!!.reminderEnabled })
+            compose.onNodeWithText("完成计划").performClick()
+            compose.onNodeWithText("确认已经缴费？").assertIsDisplayed()
+            compose.onNode(hasText("完成计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.onNodeWithText("展开").performScrollTo().performClick()
+            openPlanMenu()
+            compose.onNodeWithText("查看计划详情").performClick()
+            compose.onNodeWithText("已缴").assertDoesNotExist()
+            compose.onNodeWithText("恢复计划").performClick()
+            compose.onNode(hasText("恢复计划") and hasAnyAncestor(isDialog())).performClick()
+            openPlanMenu()
+            compose.onNodeWithText("删除计划").performClick()
+            compose.onNode(hasText("删除计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.waitUntil(10000) { runBlocking { app.repository.dao.plan(saved.id) == null } }
         } finally {
             runBlocking {
                 app.repository.dao.plans().filter { it.name == name }.forEach {

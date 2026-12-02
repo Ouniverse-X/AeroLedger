@@ -60,6 +60,11 @@ class LedgerRepository(val context: Context, val database: LedgerDatabase) {
         id
     }
 
+    suspend fun deletePlan(id: Long) = paymentMutex.withLock {
+        dao.deletePlan(id)
+        PaymentReminders.cancel(context, id)
+    }
+
     suspend fun previewCsv(text: String, filename: String): ImportPreview = database.withTransaction {
         val parsed = CsvCodec.parse(text)
         val hash = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

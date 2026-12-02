@@ -55,6 +55,7 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
 }
 
 private const val ADD_PAYMENT_PLAN = "添加缴费计划"
+private const val PLAN_DETAILS_PREFIX = "plan:"
 private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
 
 @Composable private fun LedgerBottomBar(selected: Destination, ready: Boolean, onSelect: (Destination)->Unit, onRecord: ()->Unit) {
@@ -95,13 +96,13 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     val pageStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    fun closeNewPlan() {
-        pageStateHolder.removeState(ADD_PAYMENT_PLAN)
+    fun closePlanPage() {
+        settingsPage?.let(pageStateHolder::removeState)
         settingsPage = null
     }
     fun backPage() {
-        if (settingsPage == ADD_PAYMENT_PLAN) {
-            if (!busy) closeNewPlan()
+        if (settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true) {
+            if (!busy) closePlanPage()
             return
         }
         settingsPage = when (settingsPage) {
@@ -175,7 +176,19 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     }
     LaunchedEffect(Unit) {vm.messages.collect{snack.showSnackbar(it)}}
     LaunchedEffect(openedPlan,data.ready) {
-        if(openedPlan!=null&&data.ready) {tab=Destination.PLANS;if(data.plans.any{it.id==openedPlan})sheet="plan:$openedPlan";clearPlan()}
+        if (openedPlan != null && data.ready) {
+            tab = Destination.PLANS
+            if (data.plans.any { it.id == openedPlan }) {
+                sheet = null
+                settingsPage = "$PLAN_DETAILS_PREFIX$openedPlan"
+            }
+            clearPlan()
+        }
+    }
+    fun applyPlanAction(plan: PaymentPlan, action: PlanAction, done: () -> Unit = {}) {
+        val status = action.status
+        if (status == null) vm.deletePlan(plan.id, done)
+        else vm.savePlan(plan.copy(status = status), showSaved = false, done = done)
     }
     val firstNotificationRequest=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notifications=PaymentReminders.allowed(context)
@@ -224,9 +237,11 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                 Surface(color=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) {
                     Box(Modifier.fillMaxWidth().statusBarsPadding().height(if(landscape)44.dp else 56.dp),contentAlignment=Alignment.Center) {
                         if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) {
-                            Icon(Icons.Outlined.ArrowBack, if (settingsPage == ADD_PAYMENT_PLAN) "返回计划" else "返回设置")
+                            val planPage = settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true
+                            Icon(Icons.Outlined.ArrowBack, if (planPage) "返回计划" else "返回设置")
                         }
-                        Text(settingsPage ?: tab.title,style=MaterialTheme.typography.titleLarge)
+                        val title = if (settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true) "计划详情" else settingsPage ?: tab.title
+                        Text(title,style=MaterialTheme.typography.titleLarge)
                     }
                 }
             },
@@ -280,10 +295,21 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     page=="数据与隐私"->DataPrivacyScreen()
                     page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { plan ->
                         vm.savePlan(plan) {
-                            closeNewPlan()
+                            closePlanPage()
                             notifications = PaymentReminders.allowed(context)
                             showPlanNotificationPrompt = plan.reminderEnabled && !notifications
                         }
+                    }
+                    page?.startsWith(PLAN_DETAILS_PREFIX) == true && data.ready -> {
+                        val plan = data.plans.firstOrNull { it.id.toString() == page.removePrefix(PLAN_DETAILS_PREFIX) }
+                        if (plan == null) {
+                            EmptyState("找不到此缴费计划", "", "返回计划", ::closePlanPage)
+                        } else PaymentEditor(
+                            plan, busy,
+                            onReminderChange = { enabled -> vm.savePlan(plan.copy(reminderEnabled = enabled), showSaved = false) },
+                            onAction = { action -> applyPlanAction(plan, action, ::closePlanPage) },
+                            onRecord = { sheet = "record-plan:${plan.id}" }
+                        ) { vm.savePlan(it, done = ::closePlanPage) }
                     }
                     page=="数据导入与导出"->DataTransferScreen(busy||!data.ready,{vm.importPreview.value=null;settingsPage="导入账目"},{settingsPage="导出账目"})
                     page=="导出账目"->ExportSelectionScreen(data.entries,busy||!data.ready,{vm.exportPreview=it;settingsPage="预览账目"},::export)
@@ -312,8 +338,10 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     tab==Destination.BILLS->BillsScreen(data,filter,::change,{sheet="entry:${it.id}"},{tab=Destination.SETTINGS;settingsPage="数据导入与导出"},{sheet="text"},
                         {sheet="budget"},{tab=Destination.PLANS})
                     tab==Destination.STATISTICS->StatisticsScreen(data,filter,::change,{change(it);tab=Destination.BILLS},{sheet="review"})
-                    tab==Destination.PLANS->PaymentsScreen(data,notifications,::notifyPermission,{sheet="plan:${it.id}"},{vm.savePlan(it)},
-                        {sheet="record-plan:${it.id}"},{settingsPage=ADD_PAYMENT_PLAN})
+                    tab==Destination.PLANS->PaymentsScreen(data, busy,
+                        { settingsPage = "$PLAN_DETAILS_PREFIX${it.id}" },
+                        { plan, action -> applyPlanAction(plan, action) },
+                        { settingsPage = ADD_PAYMENT_PLAN })
                 }
                 }
                 }
@@ -350,8 +378,6 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                             raw=if(route=="parsed")rawText else "",parsed=if(route=="parsed")CampusParser.parse(rawText,LocalDate.now()) else null,prefill=plan)
                     }
                     route=="budget"->BudgetEditor(filter.month,data.budget(filter.month),busy){vm.setBudget(filter.month,it,close)}
-                    route.startsWith("plan:")->data.plans.firstOrNull { it.id.toString() == route.substringAfter(':') }
-                        ?.let { plan -> PaymentEditor(plan, busy) { vm.savePlan(it, close) } }
                     route=="review"->ReviewEditor(filter.month,data,busy,{vm.saveReview(it,close)},{code->change(filter.copy(day=null,category=code,type=if(code==null)null else "expense"));tab=Destination.BILLS;close()})
                     route=="text"->TextEntrySheet(rawText,{rawText=it}){keyboard?.hide();sheet="parsed"}
                 }

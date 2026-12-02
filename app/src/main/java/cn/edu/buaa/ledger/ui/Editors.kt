@@ -164,7 +164,14 @@ import java.util.UUID
 }
 
 @Composable
-fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Unit) {
+fun PaymentEditor(
+    plan: PaymentPlan?,
+    busy: Boolean,
+    onReminderChange: (Boolean) -> Unit = {},
+    onAction: (PlanAction) -> Unit = {},
+    onRecord: () -> Unit = {},
+    onSave: (PaymentPlan) -> Unit
+) {
     val zone = plan?.let { ZoneId.of(it.zoneId) } ?: ZoneId.systemDefault()
     val initialDue = plan?.dueDate ?: LocalDate.now(zone)
     val initialReminder = plan?.let { Instant.ofEpochMilli(it.scheduledReminderAt).atZone(zone) }
@@ -178,39 +185,40 @@ fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Un
     val reminderDate = reminderOverride ?: dueDate
     val initialTime = initialReminder?.toLocalTime()?.withSecond(0)?.withNano(0) ?: defaultTime
     var reminderTime by rememberSaveable { mutableStateOf(initialTime.toString()) }
-    var enabled by rememberSaveable { mutableStateOf(plan?.reminderEnabled ?: true) }
-    var status by rememberSaveable { mutableStateOf(plan?.status ?: "pending") }
+    var newPlanReminder by rememberSaveable { mutableStateOf(true) }
+    val enabled = plan?.reminderEnabled ?: newPlanReminder
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirmCancel by remember { mutableStateOf(false) }
+    var confirmation by rememberSaveable { mutableStateOf<PlanAction?>(null) }
     val context = LocalContext.current
 
-    if (confirmCancel && plan != null) AlertDialog(
-        onDismissRequest = { confirmCancel = false },
-        title = { Text("取消此缴费计划？") },
-        text = { Text("计划将移入历史计划，已安排的提醒会撤销。") },
-        confirmButton = {
-            TextButton({ confirmCancel = false; onSave(plan.copy(status = "cancelled")) }) { Text("取消计划") }
-        },
-        dismissButton = { TextButton({ confirmCancel = false }) { Text("保留") } }
-    )
+    confirmation?.let { action ->
+        PlanActionDialog(action, { confirmation = null }) {
+            confirmation = null
+            onAction(action)
+        }
+    }
 
     EditorFrame(
-        title = if (plan == null) "" else "编辑缴费计划",
+        title = "",
         subtitle = "",
         busy = busy,
         action = if (plan == null) "添加计划" else "保存计划",
-        footer = if (plan?.status == "pending") {
+        footer = if (plan != null) {
             {
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { confirmCancel = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    enabled = !busy,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                ) { Text("取消此缴费计划") }
+                val stateAction = if (plan.status == "pending") PlanAction.COMPLETE else PlanAction.RESTORE
+                val actions = listOfNotNull(stateAction,
+                    PlanAction.CANCEL.takeUnless { plan.status == "cancelled" }, PlanAction.DELETE)
+                actions.forEach { action ->
+                    OutlinedButton(
+                        onClick = { confirmation = action },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        enabled = !busy,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.White,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) { Text(action.label) }
+                }
             }
         } else null,
         onAction = {
@@ -222,14 +230,14 @@ fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Un
                     else runCatching { parsePlanDate(reminderDate, "提醒日期") }.getOrDefault(due)
                 val time = runCatching { LocalTime.parse(reminderTime) }.getOrNull()
                 require(!enabled || time != null) { "请填写有效的提醒时间（HH:mm）" }
-                val reminderAt = if (initialReminder?.toLocalDate() == reminderDay && initialTime == time) {
-                    plan.scheduledReminderAt
+                val reminderAt = if (initialReminder != null && initialReminder.toLocalDate() == reminderDay && initialTime == time) {
+                    initialReminder.toInstant().toEpochMilli()
                 } else reminderDay.atTime(time ?: defaultTime).atZone(zone).toInstant().toEpochMilli()
                 val dueAt = if (plan != null && due == initialDue) plan.dueAt
                     else due.atStartOfDay(zone).toInstant().toEpochMilli()
                 val existing = plan ?: PaymentPlan(name = name, amountCents = cents, dueAt = dueAt, zoneId = zone.id)
                 onSave(existing.copy(name = name, amountCents = cents, dueAt = dueAt,
-                    status = status, reminderEnabled = enabled, reminderAt = reminderAt))
+                    reminderEnabled = enabled, reminderAt = reminderAt))
             } catch (failure: IllegalArgumentException) {
                 error = failure.message
             }
@@ -246,8 +254,14 @@ fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Un
         )
         PlanDateField("到期日期", dueDate, initialDue) { dueDate = it; error = null }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("开启到期提醒", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Switch(enabled, { enabled = it; error = null }, modifier = Modifier.semantics {
+            Column(Modifier.weight(1f)) {
+                Text(if (plan == null) "开启到期提醒" else "到期提醒", style = MaterialTheme.typography.titleMedium)
+                if (plan != null && !enabled) Subtitle("已关闭")
+            }
+            Switch(enabled, {
+                if (plan == null) newPlanReminder = it else onReminderChange(it)
+                error = null
+            }, enabled = !busy, modifier = Modifier.semantics {
                 contentDescription = "开启到期提醒"
             })
         }
@@ -267,13 +281,7 @@ fun PaymentEditor(plan: PaymentPlan?, busy: Boolean, onSave: (PaymentPlan) -> Un
                 }
             )
         }
-        if (plan != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("pending" to "待缴", "paid" to "已缴", "cancelled" to "已取消").forEach { (value, label) ->
-                    LedgerChip(status == value, { status = value }, label = { Text(label) })
-                }
-            }
-        }
+        if (plan?.status == "paid") TextButton(onRecord, enabled = !busy) { Text("另记一笔") }
         FieldError(error)
     }
 }

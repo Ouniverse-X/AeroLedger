@@ -66,12 +66,16 @@ class LedgerViewModel(application: Application, private val saved: SavedStateHan
     }
     fun deleteEntry(id: String) = task { repository.dao.deleteTransaction(id); messages.emit("账目已删除，统计已更新") }
     fun setBudget(month: YearMonth, cents: Long, done: () -> Unit) = task { repository.setBudget(month, cents); messages.emit("预算已更新"); done() }
-    fun savePlan(plan: PaymentPlan, done: () -> Unit = {}) = task {
+    fun savePlan(plan: PaymentPlan, showSaved: Boolean = true, done: () -> Unit = {}) = task {
         repository.savePlan(plan)
         done()
-        if (plan.status != "paid") messages.emit(
+        if (showSaved) messages.emit(
             if (plan.id == 0L) "已添加待缴计划" else "缴费计划已保存"
         )
+    }
+    fun deletePlan(id: Long, done: () -> Unit = {}) = task {
+        repository.deletePlan(id)
+        done()
     }
     fun restoreReminders() { viewModelScope.launch { try { PaymentReminders.restore(app) } catch(e: Exception) { messages.emit("提醒恢复失败，请重新打开应用重试") } } }
     fun saveReview(review: ReviewEntity, done: () -> Unit) = task { repository.dao.saveReview(review); messages.emit("回顾已保存"); done() }
