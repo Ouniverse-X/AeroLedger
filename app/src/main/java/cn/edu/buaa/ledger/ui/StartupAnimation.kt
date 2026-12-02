@@ -31,7 +31,11 @@ import androidx.compose.ui.unit.sp
 import cn.edu.buaa.ledger.R
 import kotlin.math.sin
 
-private const val StartupDuration = 1800
+private const val CampusFadeEnd = 1900
+private const val HoldDuration = 1500
+private const val ExitDuration = 650
+private const val ExitStart = CampusFadeEnd + HoldDuration
+private const val StartupDuration = ExitStart + ExitDuration
 private val EntryWidths = listOf(43f, 36f, 29f)
 
 @Composable
@@ -47,7 +51,7 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer { alpha = 1f - reveal(progress.value, 1560f, 1800f) }
+            .graphicsLayer { alpha = 1f - reveal(progress.value, ExitStart.toFloat(), StartupDuration.toFloat()) }
             .background(colors.background)
             .clickable(onClickLabel = "跳过启动动画", onClick = onFinished)
             .safeDrawingPadding(),
@@ -57,8 +61,8 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
             painterResource(R.drawable.startup_campus),
             contentDescription = null,
             modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 540.dp).fillMaxWidth()
-                .aspectRatio(2.25f)
-                .graphicsLayer { alpha = .40f * reveal(progress.value, 1120f, 1360f) },
+                .aspectRatio(2f)
+                .graphicsLayer { alpha = .45f * reveal(progress.value, 1330f, CampusFadeEnd.toFloat()) },
             colorFilter = ColorFilter.tint(colors.onPrimaryContainer)
         )
         Column(
@@ -107,9 +111,9 @@ internal fun StartupAnimation(ready: Boolean, onFinished: () -> Unit) {
                     }
                 }
             }
-            Text("航小账", Modifier.graphicsLayer { alpha = reveal(progress.value, 790f, 1010f) },
+            Text("航小账", Modifier.graphicsLayer { alpha = reveal(progress.value, 810f, 1190f) },
                 color = colors.onBackground, fontSize = 30.sp, style = MaterialTheme.typography.displayLarge)
-            Text("Every cent make sense.", Modifier.graphicsLayer { alpha = reveal(progress.value, 955f, 1140f) },
+            Text("Every cent make sense.", Modifier.graphicsLayer { alpha = reveal(progress.value, 1060f, 1500f) },
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center)
         }

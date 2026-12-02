@@ -1,8 +1,49 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="360dp" android:height="160dp"
-    android:viewportWidth="360" android:viewportHeight="160">
-    <!-- Stylized campus entrance and aeronautics silhouette. -->
+    android:width="360dp" android:height="180dp"
+    android:viewportWidth="360" android:viewportHeight="180">
+    <!-- The north entrance of Beihang's New Main Building, with its elevated connector. -->
+    <path android:fillColor="#142257B8"
+        android:pathData="M48,151 V84 L77,72 H311 V151 H272 V103 H111 V151 Z
+            M111,94 H272 L258,108 H124 Z
+            M130,149 V127 H160 V116 H213 V127 H252 V149 Z" />
+    <path android:strokeColor="#2257B8" android:strokeWidth="1.35"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M48,151 V84 L77,72 H311 V151 M77,72 V151
+            M77,151 H111 V94 H272 V151 H311 M48,151 H77
+            M77,77 H311 M77,94 H311
+            M111,94 L124,108 H258 L272,94 M124,108 V149 M258,108 V149
+            M130,149 V127 H160 V116 H213 V127 H252 V149
+            M168,149 V124 H205 V149
+            M30,152 H330 M52,158 H307 M74,164 H285" />
+    <path android:strokeColor="#2257B8" android:strokeAlpha=".68" android:strokeWidth=".75"
+        android:pathData="M77,81 H311 M77,90 H311
+            M85,77 V94 M94,77 V94 M103,77 V94 M112,77 V94 M121,77 V94
+            M130,77 V94 M139,77 V94 M148,77 V94 M157,77 V94 M166,77 V94
+            M175,77 V94 M184,77 V94 M193,77 V94 M202,77 V94 M211,77 V94
+            M220,77 V94 M229,77 V94 M238,77 V94 M247,77 V94 M256,77 V94
+            M265,77 V94 M274,77 V94 M283,77 V94 M292,77 V94 M301,77 V94
+            M85,94 V151 M94,94 V151 M103,94 V151 M282,94 V151 M292,94 V151 M302,94 V151
+            M77,103 H111 M77,112 H111 M77,121 H111 M77,130 H111 M77,139 H111
+            M272,103 H311 M272,112 H311 M272,121 H311 M272,130 H311 M272,139 H311
+            M55,81 V151 M62,78 V151 M69,75 V151
+            M48,96 L77,89 M48,106 L77,100 M48,117 L77,112 M48,128 L77,124 M48,139 L77,136
+            M117,100 H266 M125,94 L137,108 M144,94 L152,108 M163,94 L167,108 M182,94 L183,108
+            M201,94 L199,108 M220,94 L215,108 M239,94 L231,108 M258,94 L247,108
+            M135,133 H160 M135,139 H160 M213,133 H247 M213,139 H247
+            M143,127 V149 M152,127 V149 M221,127 V149 M230,127 V149 M239,127 V149
+            M168,130 H205 M168,137 H205 M168,143 H205 M180,124 V149 M193,124 V149" />
+    <path android:strokeColor="#2257B8" android:strokeAlpha=".60" android:strokeWidth=".95"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M34,152 V135 M34,136 C25,137 22,131 26,124 C24,117 29,112 34,114
+            C39,111 44,117 42,122 C48,131 42,137 34,136
+            M325,152 V131 M325,132 C317,133 314,127 318,121 C315,115 319,109 325,110
+            C331,107 337,114 334,120 C339,126 334,134 325,132
+            M98,158 L111,152 M257,152 L270,158" />
+    <path android:strokeColor="#2257B8" android:strokeAlpha=".55" android:strokeWidth="1"
+        android:strokeLineCap="round"
+        android:pathData="M151,57 C197,55 238,47 274,33" />
     <path android:strokeColor="#2257B8" android:strokeWidth="1.2"
         android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M0,125 H360 M0,133 H360 M14,125 V96 H76 V125 M17,103 H73 M24,110 H32 V119 H24 Z M40,110 H48 V119 H40 Z M56,110 H64 V119 H56 Z M275,125 V91 H344 V125 M275,99 H344 M283,106 H293 V118 H283 Z M302,106 H312 V118 H302 Z M321,106 H331 V118 H321 Z M88,125 V79 H272 V125 M87,79 L104,68 H256 L273,79 Z M93,86 H267 M105,125 V92 H255 V125 M117,125 V98 H142 V125 M151,125 V98 H209 V125 M218,125 V98 H243 V125 M160,112 V100 M200,112 V100 M81,125 V114 M81,114 C65,115 66,98 73,96 C69,87 79,81 84,88 C93,86 97,97 91,102 C96,111 89,115 81,114 M349,125 V115 M349,115 C336,113 334,103 341,97 C338,90 346,83 352,90 C360,91 363,100 357,106 C361,113 355,117 349,115 M90,152 L151,125 M270,152 L209,125 M132,151 H228 M146,145 H214 M158,140 H202 M253,48 C277,38 298,26 315,13 M280,38 L288,27 L296,25 L294,33 L307,27 L312,21 L316,21 L315,28 L324,29 L320,33 L307,33 L293,40 L297,44 L292,46 L282,43 Z" />
+        android:pathData="M274,33 L282,26 L290,24 L284,32 L304,25 L308,17 L312,16 L312,23
+            L322,22 Q327,22 325,25 L309,30 L298,42 L293,43 L297,34 L282,38 Z" />
 </vector>
