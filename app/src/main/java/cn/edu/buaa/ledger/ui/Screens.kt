@@ -96,6 +96,7 @@ private fun LedgerFilterDialog(
     applied: FilterSpec,
     today: LocalDate,
     onDismiss: () -> Unit,
+    allowDate: Boolean = true,
     onApply: (FilterSpec) -> Unit
 ) {
     val context = LocalContext.current
@@ -116,21 +117,23 @@ private fun LedgerFilterDialog(
         title = { Text("筛选") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("日期", style = MaterialTheme.typography.titleSmall)
-                MonthPicker(draft, ::update, today)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LedgerChip(day == null, { day = null }, label = { Text("整月") })
-                    LedgerChip(day != null, {
-                        val selected = draft.day ?: draft.month.atDay(1)
-                        DatePickerDialog(context, { _, y, m, d ->
-                            val date = LocalDate.of(y, m + 1, d)
-                            update(draft.copy(month = YearMonth.from(date), day = date))
-                        }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
-                            val zone = ZoneId.systemDefault()
-                            datePicker.minDate = LocalDate.of(1900, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-                            datePicker.maxDate = today.atStartOfDay(zone).toInstant().toEpochMilli()
-                        }.show()
-                    }, label = { Text(draft.day?.toString() ?: "按日") })
+                if (allowDate) {
+                    Text("日期", style = MaterialTheme.typography.titleSmall)
+                    MonthPicker(draft, ::update, today)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LedgerChip(day == null, { day = null }, label = { Text("整月") })
+                        LedgerChip(day != null, {
+                            val selected = draft.day ?: draft.month.atDay(1)
+                            DatePickerDialog(context, { _, y, m, d ->
+                                val date = LocalDate.of(y, m + 1, d)
+                                update(draft.copy(month = YearMonth.from(date), day = date))
+                            }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
+                                val zone = ZoneId.systemDefault()
+                                datePicker.minDate = LocalDate.of(1900, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+                                datePicker.maxDate = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                            }.show()
+                        }, label = { Text(draft.day?.toString() ?: "按日") })
+                    }
                 }
                 Text("收支类型", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -154,7 +157,7 @@ private fun LedgerFilterDialog(
                 }
             }
         },
-        dismissButton = { TextButton({ update(FilterSpec(YearMonth.from(today))) }) { Text("重置") } },
+        dismissButton = { TextButton({ update(FilterSpec(if (allowDate) YearMonth.from(today) else applied.month)) }) { Text("重置") } },
         confirmButton = { TextButton({ onApply(draft) }) { Text("应用") } }
     )
 }
@@ -172,16 +175,13 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,
-    onBudget:()->Unit) {
+    onBudget:()->Unit,onAll: (FilterSpec) -> Unit) {
     val today=rememberDeviceDate()
     val monthTotal = data.monthEntries(filter.month).totals()
     val budget = data.budget(filter.month)
     val entries = filter.select(data.entries)
-    var limit by rememberSaveable(filter.month.toString(), filter.day?.toString(), filter.type, filter.category) {
-        mutableIntStateOf(50)
-    }
     var showFilter by rememberSaveable { mutableStateOf(false) }
-    if (showFilter) LedgerFilterDialog(filter, today, { showFilter = false }) {
+    if (showFilter) LedgerFilterDialog(filter, today, { showFilter = false }, allowDate = false) {
         change(it)
         showFilter = false
     }
@@ -192,10 +192,18 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
                 FilterButton(filter, today) { showFilter = true }
             }
         }
-        item { MonthlyTotalsCard(monthTotal) }
+        if (filter != FilterSpec(YearMonth.from(today))) item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton({ change(FilterSpec(YearMonth.from(today))) }) { Text("回到本月") }
+            }
+        }
+        item { MonthlyTotalsCard(entries.totals()) }
         item { BudgetCard(budget, monthTotal.expense, onBudget) }
         item { Text("账单明细", style = MaterialTheme.typography.titleMedium) }
-        billRows(entries, limit, onEntry) { limit += 50 }
+        billRows(entries, 5, onEntry)
+        item {
+            OutlinedButton({ onAll(filter) }, Modifier.fillMaxWidth()) { Text("查看全部账单") }
+        }
     }
 }
 
@@ -203,12 +211,18 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
 fun BillDetailsScreen(
     entries: List<TransactionEntity>,
     filter: FilterSpec?,
-    onEntry: (TransactionEntity) -> Unit
+    onEntry: (TransactionEntity) -> Unit,
+    allowDayFilter: Boolean = false
 ) {
+    val today = rememberDeviceDate()
+    var selectedDay by rememberSaveable { mutableStateOf(filter?.day?.toString()) }
+    val day = selectedDay?.let(LocalDate::parse)
+    val visibleEntries = if (day == null) entries else entries.filter { it.dateEpochDay == day.toEpochDay() }
+    val context = LocalContext.current
     var limit by rememberSaveable { mutableIntStateOf(50) }
-    val totals = entries.totals()
+    val totals = visibleEntries.totals()
     val range = if (filter == null) "本次导入" else listOfNotNull(
-        filter.day?.toString() ?: filter.label,
+        day?.toString() ?: filter.label,
         filter.type?.let { if (it == "income") "收入" else "支出" },
         filter.category?.let(::filterCategoryLabel)
     ).joinToString(" · ")
@@ -217,13 +231,29 @@ fun BillDetailsScreen(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (allowDayFilter && filter != null) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                LedgerChip(day == null, { selectedDay = null; limit = 50 }, label = { Text("整月") })
+                LedgerChip(day != null, {
+                    val selected = day ?: filter.month.atDay(1)
+                    DatePickerDialog(context, { _, year, month, date ->
+                        selectedDay = LocalDate.of(year, month + 1, date).toString()
+                        limit = 50
+                    }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
+                        val zone = ZoneId.systemDefault()
+                        datePicker.minDate = filter.month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                        datePicker.maxDate = minOf(filter.month.atEndOfMonth(), today).atStartOfDay(zone).toInstant().toEpochMilli()
+                    }.show()
+                }, label = { Text(day?.toString() ?: "按日") })
+            }
+        }
         item {
             Panel {
-                Text("$range · ${entries.size} 笔", style = MaterialTheme.typography.titleMedium)
+                Text("$range · ${visibleEntries.size} 笔", style = MaterialTheme.typography.titleMedium)
                 Text("支出 ¥${totals.expense.money()} · 收入 ¥${totals.income.money()}")
             }
         }
-        billRows(entries, limit, onEntry) { limit += 50 }
+        billRows(visibleEntries, limit, onEntry) { limit += 50 }
     }
 }
 
@@ -231,7 +261,7 @@ private fun LazyListScope.billRows(
     entries: List<TransactionEntity>,
     limit: Int,
     onEntry: (TransactionEntity) -> Unit,
-    onMore: () -> Unit
+    onMore: (() -> Unit)? = null
 ) {
     if (entries.isEmpty()) item { EmptyState("暂无账单", "") }
     val groups = entries.groupBy { it.dateEpochDay }
@@ -256,7 +286,7 @@ private fun LazyListScope.billRows(
             }
         }
     }
-    if (entries.size > limit) item {
+    if (entries.size > limit && onMore != null) item {
         OutlinedButton(onMore, Modifier.fillMaxWidth()) { Text("继续显示 · 共 ${entries.size} 笔") }
     }
 }

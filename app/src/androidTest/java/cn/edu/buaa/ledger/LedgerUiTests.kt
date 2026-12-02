@@ -297,6 +297,41 @@ class LedgerUiTests {
         }
     }
 
+    @Test fun homeShowsFiveRecentBillsAndDetailsKeepFilters() {
+        awaitNavigation()
+        val app = ApplicationProvider.getApplicationContext<LedgerApp>()
+        val prefix = java.util.UUID.randomUUID().toString()
+        val date = java.time.LocalDate.now().toEpochDay()
+        val records = (1..6).map { index ->
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$prefix-$index", "income", index * 100L, date, "work", "$prefix-$index",
+                transactionTime = "23:59", transactionZone = "Asia/Shanghai",
+                createdAt = System.currentTimeMillis() + index
+            )
+        }
+        try {
+            runBlocking { records.forEach { app.repository.saveEntry(it) } }
+            compose.onNodeWithContentDescription("筛选").performClick()
+            compose.onNodeWithText("按日").assertDoesNotExist()
+            compose.onNode(hasText("收入") and isSelectable()).performClick()
+            compose.onNode(hasText("兼职") and isSelectable()).performClick()
+            compose.onNodeWithText("应用").performClick()
+            compose.onNodeWithTag("bills-list").performScrollToNode(hasText("查看全部账单"))
+            compose.onNodeWithText("$prefix-1").assertDoesNotExist()
+            compose.onNodeWithText("查看全部账单").performClick()
+            compose.onNodeWithTag("bill-details-list").assertExists()
+            compose.onNodeWithText("按日").assertExists()
+            compose.onNodeWithTag("bill-details-list").performScrollToNode(hasText("$prefix-1"))
+            compose.onNodeWithText("$prefix-1").assertExists()
+            compose.onNodeWithTag("settings-back").performClick()
+            compose.onNodeWithTag("bills-list").performScrollToNode(hasText("回到本月"))
+            compose.onNodeWithText("回到本月").performClick()
+            compose.onNodeWithContentDescription("筛选").assertExists()
+        } finally {
+            runBlocking { records.forEach { app.repository.dao.deleteTransaction(it.id) } }
+        }
+    }
+
     @Test fun recordEditBudgetAndScreens() {
       val note="界面测试午餐-"+java.util.UUID.randomUUID().toString().take(8)
       try {

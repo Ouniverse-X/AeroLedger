@@ -163,9 +163,9 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val dark=theme=="dark"||theme=="system"&&isSystemInDarkTheme()
     LaunchedEffect(dark) {onDark(dark)}
     var tab by rememberSaveable {mutableStateOf(Destination.BILLS)}
-    var filter by remember { mutableStateOf(vm.billsFilter) }
+    var filter by remember { mutableStateOf(vm.billsFilter.copy(day = null)) }
     var statisticsFilter by remember { mutableStateOf(vm.statisticsFilter) }
-    fun change(next: FilterSpec) { filter = next; vm.billsFilter = next }
+    fun change(next: FilterSpec) { filter = next.copy(day = null); vm.billsFilter = filter }
     fun changeStatistics(next: FilterSpec) { statisticsFilter = next; vm.statisticsFilter = next }
     val today = rememberDeviceDate()
     var lastToday by remember { mutableStateOf(today) }
@@ -426,7 +426,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         } else {
                             val entries = if (scope != null) scope.select(data.entries)
                                 else data.entries.filter { it.id in ids.orEmpty() }
-                            BillDetailsScreen(entries, scope, ::openEntry)
+                            BillDetailsScreen(entries, scope, ::openEntry, allowDayFilter = detailOrigin == null && tab == Destination.BILLS)
                         }
                     }
                     page?.startsWith(EDIT_ENTRY_PREFIX) == true -> {
@@ -449,7 +449,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         })
                     tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
                         BillsScreen(data, filter, ::change, ::openEntry,
-                            { settingsPage = BUDGET_PAGE })
+                            { settingsPage = BUDGET_PAGE }, ::openBillDetails)
                     }
                     tab==Destination.STATISTICS->pageStateHolder.SaveableStateProvider(Destination.STATISTICS.name) {
                         StatisticsScreen(data, statisticsFilter, ::changeStatistics,
