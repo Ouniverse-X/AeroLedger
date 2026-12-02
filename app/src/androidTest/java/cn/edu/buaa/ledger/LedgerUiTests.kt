@@ -392,7 +392,11 @@ class LedgerUiTests {
         }
         try {
             runBlocking { records.forEach { app.repository.saveEntry(it) } }
-            compose.onNodeWithContentDescription("筛选").performClick()
+            compose.onNodeWithTag("bills-list").performScrollToNode(hasText("账单明细"))
+            val title = compose.onNodeWithText("账单明细").fetchSemanticsNode().boundsInRoot
+            val filter = compose.onNodeWithContentDescription("筛选")
+            org.junit.Assert.assertTrue(filter.fetchSemanticsNode().boundsInRoot.left > title.right)
+            filter.performClick()
             compose.onNodeWithText("按日").assertDoesNotExist()
             compose.onNode(hasText("收入") and isSelectable()).performClick()
             compose.onNode(hasText("兼职") and isSelectable()).performClick()
@@ -405,9 +409,12 @@ class LedgerUiTests {
             compose.onNodeWithTag("bill-details-list").performScrollToNode(hasText("$prefix-1"))
             compose.onNodeWithText("$prefix-1").assertExists()
             compose.onNodeWithTag("settings-back").performClick()
-            compose.onNodeWithTag("bills-list").performScrollToNode(hasText("回到本月"))
-            compose.onNodeWithText("回到本月").performClick()
-            compose.onNodeWithContentDescription("筛选").assertExists()
+            val list = compose.onNodeWithTag("bills-list")
+            list.performScrollToIndex(0)
+            compose.onNodeWithText("回到本月").assertDoesNotExist()
+            compose.onNodeWithContentDescription("上个月").performClick()
+            compose.onNodeWithText("回到本月").assertIsDisplayed().performClick()
+            compose.onNodeWithText("回到本月").assertDoesNotExist()
         } finally {
             runBlocking { records.forEach { app.repository.dao.deleteTransaction(it.id) } }
         }

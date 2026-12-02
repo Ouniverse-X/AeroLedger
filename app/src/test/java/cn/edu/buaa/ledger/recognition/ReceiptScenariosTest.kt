@@ -44,13 +44,11 @@ class ReceiptScenariosTest {
         assertEquals(2, list.size)
         assertEquals(listOf("2026-11-10", "2026-11-09"), list.map { it.draft.date })
     }
-    @Test fun selectionAndSavedFlagsStayWithCandidateIds() {
-        val items = parse("订单A", "实付 ￥25.00", "订单B", "实付 ￥25.00")
-        val state = RecognitionState(candidates = items)
-        val changed = state.change(items[1].draft.id) { it.copy(selected = true, draft = it.draft.copy(amount = "26.00")) }
-        assertEquals("25.00", changed.candidates[0].draft.amount)
-        assertEquals("26.00", changed.candidates[1].draft.amount)
-        assertFalse(changed.candidates[0].selected)
+    @Test fun singleDraftRejectsSeparateOrdersWithTheSameAmount() {
+        val lines = listOf("订单A", "实付 ￥25.00", "订单B", "实付 ￥25.00")
+            .mapIndexed { index, text -> OcrLine(text, 0, index * 50, 500, index * 50 + 40) }
+        val failure = runCatching { ReceiptParser().singleDraft(lines) }.exceptionOrNull()
+        assertEquals(MULTIPLE_RECEIPTS, failure?.message)
     }
     @Test fun textAndPaymentPlanStillUseSharedPrefill() {
         val date = java.time.LocalDate.of(2026,11,12)

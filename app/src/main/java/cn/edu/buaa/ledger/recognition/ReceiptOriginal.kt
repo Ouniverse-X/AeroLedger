@@ -37,11 +37,9 @@ internal fun ReceiptOriginal(name: String, onClose: () -> Unit) {
         }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onClose) { Text("关闭原图") }
-                    TextButton(onClick = { scale = 1f; offset = Offset.Zero }) { Text("重置缩放") }
+                TextButton(onClick = onClose, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text("关闭原图")
                 }
-                Text("原图 · 双指缩放和拖动，核对金额、日期及交易状态", Modifier.padding(12.dp))
                 Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().pointerInput(name) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
                         val next = (scale * zoom).coerceIn(1f, 64f)

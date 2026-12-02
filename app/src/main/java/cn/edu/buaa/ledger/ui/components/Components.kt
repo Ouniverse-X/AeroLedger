@@ -136,6 +136,45 @@ private fun Color.luminanceValue() = red * .2126f + green * .7152f + blue * .072
     }
 }
 
+@Composable
+internal fun LedgerModeTabs(
+    selectedIndex: Int,
+    options: List<Pair<String, ImageVector>>,
+    onSelect: (Int) -> Unit,
+    enabled: Boolean = true
+) {
+    TabRow(selectedTabIndex = selectedIndex) {
+        options.forEachIndexed { index, (label, icon) ->
+            Tab(selected = selectedIndex == index, onClick = { onSelect(index) }, enabled = enabled,
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(label, maxLines = 1)
+                    }
+                })
+        }
+    }
+}
+
+@Composable
+internal fun RecognitionNotice(message: String, detail: String? = null) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(message, style = MaterialTheme.typography.bodyMedium)
+                if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
 @Composable fun FieldError(error: String?) {
     if(error!=null) Surface(color=MaterialTheme.colorScheme.errorContainer,shape=RoundedCornerShape(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {

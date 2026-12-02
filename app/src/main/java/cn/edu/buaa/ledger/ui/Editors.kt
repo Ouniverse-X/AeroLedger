@@ -96,7 +96,12 @@ import java.util.UUID
                 } else onClose()
             }
         }, fullPage = page) {
-        draft?.prompts?.forEach { FieldError(it) }
+        if (draft != null) {
+            RecognitionNotice(
+                "请核对账单",
+                detail = "您选择的图片无法准确识别，请裁剪或重选".takeIf { draft.prompts.isNotEmpty() }
+            )
+        }
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("expense" to "支出","income" to "收入").forEach { (value,label) ->
                 LedgerChip(type==value,{type=value;category=campusCategories.first{it.type==value}.code},label={Text(label)},

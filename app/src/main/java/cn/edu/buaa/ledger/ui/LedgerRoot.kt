@@ -35,6 +35,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cn.edu.buaa.ledger.recognition.ImageEntry
+import cn.edu.buaa.ledger.recognition.RecognitionViewModel
 import cn.edu.buaa.ledger.*
 import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.*
@@ -124,7 +127,9 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         settingsPage?.let(pageStateHolder::removeState)
         settingsPage = null
     }
+    val recognition: RecognitionViewModel = viewModel()
     fun closeLedgerPage() {
+        if (settingsPage == RECORD_PAGE || settingsPage == TEXT_REVIEW_PAGE) recognition.clear()
         settingsPage?.let(pageStateHolder::removeState)
         if (settingsPage == TEXT_REVIEW_PAGE) pageStateHolder.removeState(RECORD_PAGE)
         settingsPage = if (settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true && editFromDetails) {
@@ -420,7 +425,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"})
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
                     page == RECORD_PAGE -> RecordPage(rawText, { rawText = it }, busy,
-                        EntryDates.defaultDate(filter, today), ::saveNewEntry, ::closeLedgerPage) {
+                        EntryDates.defaultDate(filter, today), ::saveNewEntry, ::closeLedgerPage, recognition) {
                         keyboard?.hide()
                         settingsPage = TEXT_REVIEW_PAGE
                     }
@@ -463,7 +468,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("${selectedReviewYear?.let(YearMonth::parse)?.year ?: today.year} 年",
                             style = MaterialTheme.typography.titleLarge)
-                        EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.DateRange)
+                        EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.Assessment)
                     }
                     page == MONTH_REVIEW_CONTENT -> {
                         val month = selectedReviewMonth?.let(YearMonth::parse) ?: YearMonth.from(today)
@@ -517,17 +522,27 @@ private fun RecordPage(
     defaultDate: LocalDate,
     onSave: (TransactionEntity, () -> Unit) -> Unit,
     onClose: () -> Unit,
+    recognition: RecognitionViewModel,
     onParse: () -> Unit
 ) {
-    var textMode by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val recognizing by recognition.busy.collectAsStateWithLifecycle()
     val drafts = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = if (textMode) 1 else 0) {
-            Tab(!textMode, { textMode = false }, enabled = !busy, text = { Text("手动记账") })
-            Tab(textMode, { textMode = true }, enabled = !busy, text = { Text("文本记账") })
-        }
+        LedgerModeTabs(
+            selectedIndex = mode,
+            options = listOf(
+                "手动记账" to Icons.Outlined.Edit,
+                "文本记账" to Icons.Outlined.Notes,
+                "图片记账" to Icons.Outlined.Image
+            ),
+            onSelect = { mode = it },
+            enabled = !busy && !recognizing
+        )
         Box(Modifier.weight(1f)) {
-            if (textMode) {
+            if (mode == 2) {
+                ImageEntry(recognition, defaultDate, busy, onSave, onClose)
+            } else if (mode == 1) {
                 EditorFrame("", "", busy, "提取并核对账目", onParse, fullPage = true,
                     actionEnabled = raw.isNotBlank()) {
                     OutlinedTextField(raw, { onRawChange(it.take(2000)) }, Modifier.fillMaxWidth(),

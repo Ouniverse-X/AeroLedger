@@ -7,6 +7,8 @@ import java.io.Serializable
 import java.time.LocalDate
 import java.util.Locale
 
+internal const val MULTIPLE_RECEIPTS = "您选择的图片可能包含多笔账单，请裁剪或重选"
+
 data class ReceiptCandidate(val draft: EntryDraft, val selected: Boolean = false, val saved: Boolean = false) : Serializable
 
 /** Extracts conservative, editable suggestions. It cannot write to the ledger. */
@@ -14,6 +16,7 @@ class ReceiptParser {
     private val layout = ReceiptLayout()
     private val number = "([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)(?![0-9.,])"
     private val paid = Regex("(?:实际支付|实付款|实付价|实付|支付金额|付款金额)[：:\\s]*[¥￥yY长]?\\s*$number")
+    private val received = Regex("(?:收款金额|实收金额|到账金额)[：:\\s]*[¥￥]?\\s*$number")
     private val fullDate = Regex("(?<![0-9])(20[0-9]{2}|19[0-9]{2}|2100)[年/.-](\\d{1,2})[月/.-](\\d{1,2})日?")
     private val pending = Regex("待扣款|预计扣[费款]|待付款|待支付|交易关闭|订单已取消|已关闭")
 
@@ -21,13 +24,25 @@ class ReceiptParser {
 
     fun candidates(lines: List<OcrLine>): List<ReceiptCandidate> {
         val rows = layout.rows(lines)
-        val year = Regex("(20\\d{2})年\\s*\\d{1,2}月").find(rows.take(10).joinToString(" ") { it.text })?.groupValues?.get(1)?.toInt()
+        val year = inheritedYear(rows)
         val regions = layout.regions(rows)
         require(regions.size <= 20) { "图片包含超过20个订单区域，请裁剪目标订单后重试。" }
         return regions.map { region ->
             val draft = extract(region, year)
-            ReceiptCandidate(draft, selected = draft.amount.isNotEmpty() && draft.date.isNotEmpty() && draft.prompts.size == 1)
+            ReceiptCandidate(draft, selected = draft.amount.isNotEmpty() && draft.date.isNotEmpty() && draft.prompts.isEmpty())
         }
+    }
+
+    private fun inheritedYear(rows: List<ReceiptRow>): Int? =
+        Regex("(20\\d{2})年\\s*\\d{1,2}月").find(rows.take(10).joinToString(" ") { it.text })?.groupValues?.get(1)?.toInt()
+
+
+    fun singleDraft(lines: List<OcrLine>): EntryDraft {
+        val rows = layout.rows(lines)
+        val regions = layout.regions(rows)
+        require(regions.size == 1) { MULTIPLE_RECEIPTS }
+        val year = inheritedYear(rows)
+        return extract(regions.single(), year)
     }
 
     fun draft(lines: List<OcrLine>): EntryDraft {
@@ -38,7 +53,7 @@ class ReceiptParser {
 
     private fun extract(rows: List<ReceiptRow>, year: Int?): EntryDraft {
         val text = rows.joinToString("\n") { it.text }
-        val warnings = mutableListOf("请对照原图核对；类别为建议，确认保存后才会入账。")
+        val warnings = mutableListOf<String>()
         val unpaid = failedOrCancelled.containsMatchIn(text) || (pending.containsMatchIn(text) || Regex("先用后付.*实付[：: ]*[¥￥]?0(?:\\D|$)").containsMatchIn(text)) && !Regex("已自动支付|已自动扣款|已通过.*扣款").containsMatchIn(text)
         val totalRows = rows.filter { Regex("总优惠|价格明细|实付款").containsMatchIn(it.text) && paid.containsMatchIn(it.text) }
         var amounts = paid.findAll(if (totalRows.isEmpty()) text else totalRows.joinToString("\n") { it.text })
@@ -59,7 +74,10 @@ class ReceiptParser {
         if (amounts.size > 1 && amounts.distinct().size == 1 && Regex("订单详情|实付价|实付款|价格明细").containsMatchIn(text)) amounts = amounts.distinct()
         val signed = rows.filterNot { Regex("优惠|红包|券|运费").containsMatchIn(it.text) }
             .firstNotNullOfOrNull { Regex("(?:^|\\s)([+−-])\\s*$number(?:$|\\s)").find(it.text) }
-        val type = if (signed?.groupValues?.get(1) == "+" || Regex("你已收款|已收款|转账收入|收款成功").containsMatchIn(text)) "income" else "expense"
+        val receiving = Regex("你已收款|已收款|转账收入|收款成功").containsMatchIn(text)
+        val type = if (signed?.groupValues?.get(1) == "+" || receiving) "income" else "expense"
+        val receiptAmount = received.findAll(text).mapNotNull { money(it.groupValues[1]) }.toList()
+        if (type == "income" && receiptAmount.isNotEmpty()) amounts = receiptAmount
         if (amounts.isEmpty() && signed != null) amounts = listOfNotNull(money(signed.groupValues[2]))
         if (amounts.isEmpty() && Regex("送达|交易完成|订单完成|已用券").containsMatchIn(text))
             amounts = Regex("[合台]计[：:\\s]*[¥￥]?\\s*$number").findAll(text).mapNotNull { money(it.groupValues[1]) }.toList()
@@ -85,8 +103,9 @@ class ReceiptParser {
             else -> "other"
         }
         if (!Regex("支付|实付|付款|收款|交易完成|已送达|已用券|[+−-]\\d+\\.\\d{2}").containsMatchIn(text)) warnings += "收支方向不明确，请人工核对。"
+        if (category == "other" || category == "other_income") warnings += "类别不明确，请人工核对。"
         // Keep only field evidence, never activation keys or the entire receipt in the saved entry.
-        val evidence = rows.filter { paid.containsMatchIn(it.text) || fullDate.containsMatchIn(it.text) }
+        val evidence = rows.filter { paid.containsMatchIn(it.text) || received.containsMatchIn(it.text) || fullDate.containsMatchIn(it.text) }
             .filterNot { Regex("订单号|编号|地址|收货|电话|CDKEY|激活", RegexOption.IGNORE_CASE).containsMatchIn(it.text) }
             .take(12).joinToString("\n") { it.text }.take(1200)
         val note = rows.firstOrNull { Regex("^(商户|商家|商品说明|商品名称)[：:]").containsMatchIn(it.text) }
