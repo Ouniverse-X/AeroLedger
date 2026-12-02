@@ -12,7 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,13 +27,18 @@ import cn.edu.buaa.ledger.ui.components.*
 import java.time.*
 import java.util.UUID
 
-@Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String,onAction:()->Unit,content:@Composable ColumnScope.()->Unit) {
+@Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String?,onAction:()->Unit,
+    content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(horizontal=20.dp)) {
-        Text(title,style=MaterialTheme.typography.headlineSmall)
+        if (title.isNotBlank()) Text(title,style=MaterialTheme.typography.headlineSmall)
         if(subtitle.isNotBlank()) { Spacer(Modifier.height(5.dp));Subtitle(subtitle) }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
-        Spacer(Modifier.height(12.dp));PrimaryButton(action,busy=busy,onClick=onAction);Spacer(Modifier.height(18.dp))
+        if (action != null) {
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton(action,busy=busy,onClick=onAction)
+        }
+        Spacer(Modifier.height(18.dp))
     }
 }
 
@@ -156,60 +164,161 @@ import java.util.UUID
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable fun PaymentEditor(plan:PaymentPlan?,busy:Boolean,onSave:(PaymentPlan)->Unit) {
-    val initial=plan?.let{Instant.ofEpochMilli(it.dueAt).atZone(ZoneId.systemDefault()).toLocalDateTime()}?:LocalDate.now().plusDays(1).atTime(9,0)
-    var name by rememberSaveable {mutableStateOf(plan?.name?:"")}
-    var amount by rememberSaveable {mutableStateOf(plan?.amountCents?.money()?:"")}
-    var date by rememberSaveable {mutableStateOf(initial.toLocalDate().toString())}
-    var time by rememberSaveable {mutableStateOf(initial.toLocalTime().withSecond(0).withNano(0).toString())}
-    var status by rememberSaveable {mutableStateOf(plan?.status?:"pending")}
-    var enabled by rememberSaveable {mutableStateOf(plan?.reminderEnabled?:true)}
-    var error by rememberSaveable {mutableStateOf<String?>(null)}
-    var confirmCancel by remember {mutableStateOf(false)}
-    val context=LocalContext.current
-    if(confirmCancel) AlertDialog(onDismissRequest={confirmCancel=false},title={Text("取消此计划？")},text={Text("保留历史记录，撤销系统通知和到期提醒，不生成账目。")},confirmButton={TextButton({
-        plan?.let {onSave(it.copy(status="cancelled"))};confirmCancel=false
-    }){Text("取消计划")}},dismissButton={TextButton({confirmCancel=false}){Text("保留")}})
-    EditorFrame(if(plan==null)"添加缴费计划" else "编辑缴费计划","",busy,"保存计划",{
-        try {
-            require(name.isNotBlank()) {"请填写缴费项目"}
-            val cents=LedgerRules.parseMoney(amount)
-            val day=LocalDate.parse(date);require(day.year in 1900..2100){"日期范围为 1900～2100 年"}
-            val requested=day.atTime(LocalTime.parse(time)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val at=if(plan!=null && date==initial.toLocalDate().toString() && time==initial.toLocalTime().withSecond(0).withNano(0).toString()) plan.dueAt else requested
-            onSave(PaymentPlan(plan?.id?:0,name,cents,at,status=status,reminderEnabled=enabled))
-        }catch(e:Exception){error=e.message?:"请检查日期、时间和金额"}
-    }) {
-        if(enabled && status=="pending" && !cn.edu.buaa.ledger.reminder.PaymentReminders.allowed(context)) Panel {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Outlined.NotificationsOff,null,tint=MaterialTheme.colorScheme.primary)
-                Text("缴费通知未开启",style=MaterialTheme.typography.titleMedium)
-            }
-            Subtitle("计划仍可保存，开启后才能收到到期提醒。")
-            TextButton({context.startActivity(android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.packageName)
-                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,cn.edu.buaa.ledger.reminder.PaymentReminders.CHANNEL))}) { Text("去开启") }
-        }
-        OutlinedTextField(name,{name=it.take(40);error=null},Modifier.fillMaxWidth(),label={Text("缴费项目")},placeholder={Text("例如：宿舍电费")},singleLine=true,shape=RoundedCornerShape(14.dp))
-        OutlinedTextField(amount,{amount=it.take(12);error=null},Modifier.fillMaxWidth(),label={Text("金额（元）")},prefix={Text("¥ ")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),shape=RoundedCornerShape(14.dp))
-        OutlinedTextField(date,{date=it.take(10);error=null},Modifier.fillMaxWidth(),label={Text("到期日期")},singleLine=true,shape=RoundedCornerShape(14.dp),trailingIcon={IconButton({
-            val d=runCatching{LocalDate.parse(date)}.getOrDefault(LocalDate.now())
-            DatePickerDialog(context,{_,y,m,day->date=LocalDate.of(y,m+1,day).toString()},d.year,d.monthValue-1,d.dayOfMonth).show()
-        }){Icon(Icons.Outlined.CalendarToday,"选择到期日期")}})
-        OutlinedTextField(time,{time=it.take(5);error=null},Modifier.fillMaxWidth(),label={Text("提醒时间 HH:mm")},singleLine=true,shape=RoundedCornerShape(14.dp),trailingIcon={IconButton({
-            val t=runCatching{LocalTime.parse(time)}.getOrDefault(LocalTime.of(9,0))
-            TimePickerDialog(context,{_,h,m->time="%02d:%02d".format(java.util.Locale.ROOT,h,m)},t.hour,t.minute,true).show()
-        }){Icon(Icons.Outlined.Schedule,"选择提醒时间")}})
-        Subtitle("按当前时区 ${ZoneId.systemDefault().id} 保存。过去的到期时间会尽快提醒。")
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("pending" to "待缴","paid" to "已缴","cancelled" to "已取消").forEach{(v,label)->LedgerChip(status==v,{status=v},label={Text(label)})}
-        }
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) { Column(Modifier.weight(1f)){Text("开启到期提醒",style=MaterialTheme.typography.titleMedium);Subtitle("仅待缴状态发送通知")};Switch(enabled,{enabled=it}) }
-        FieldError(error)
-        Panel { Subtitle("缴费计划不会自动入账。已缴、取消或关闭提醒会撤销通知；实际支出可通过“另记一笔”确认记录。") }
-        if(plan?.status=="pending") TextButton({confirmCancel=true},modifier=Modifier.fillMaxWidth(),enabled=!busy){Text("取消此缴费计划",color=MaterialTheme.colorScheme.error)}
+@Composable
+fun PaymentEditor(
+    plan: PaymentPlan?,
+    busy: Boolean,
+    onReminderChange: (Boolean) -> Unit = {},
+    onAction: (PlanAction) -> Unit = {},
+    onRecord: () -> Unit = {},
+    onSave: (PaymentPlan) -> Unit
+) {
+    val zone = plan?.let { ZoneId.of(it.zoneId) } ?: ZoneId.systemDefault()
+    val initialDue = plan?.dueDate ?: LocalDate.now(zone)
+    val initialReminder = plan?.let { Instant.ofEpochMilli(it.scheduledReminderAt).atZone(zone) }
+    val defaultTime = LocalTime.of(9, 0)
+    var name by rememberSaveable { mutableStateOf(plan?.name.orEmpty()) }
+    var amount by rememberSaveable { mutableStateOf(plan?.amountCents?.money().orEmpty()) }
+    var dueDate by rememberSaveable { mutableStateOf(initialDue.toString()) }
+    var reminderOverride by rememberSaveable {
+        mutableStateOf(initialReminder?.toLocalDate()?.takeIf { it != initialDue }?.toString())
     }
+    val reminderDate = reminderOverride ?: dueDate
+    val initialTime = initialReminder?.toLocalTime()?.withSecond(0)?.withNano(0) ?: defaultTime
+    var reminderTime by rememberSaveable { mutableStateOf(initialTime.toString()) }
+    var newPlanReminder by rememberSaveable { mutableStateOf(true) }
+    val enabled = plan?.reminderEnabled ?: newPlanReminder
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmation by rememberSaveable { mutableStateOf<PlanAction?>(null) }
+    val context = LocalContext.current
+
+    confirmation?.let { action ->
+        PlanActionDialog(action, { confirmation = null }) {
+            confirmation = null
+            onAction(action)
+        }
+    }
+
+    val savePlan: () -> Unit = {
+        try {
+            require(name.isNotBlank()) { "请填写缴费计划名称" }
+            val cents = LedgerRules.parseMoney(amount)
+            val due = parsePlanDate(dueDate, "到期日期")
+            val reminderDay = if (enabled) parsePlanDate(reminderDate, "提醒日期")
+                else runCatching { parsePlanDate(reminderDate, "提醒日期") }.getOrDefault(due)
+            val time = runCatching { LocalTime.parse(reminderTime) }.getOrNull()
+            require(!enabled || time != null) { "请填写有效的提醒时间（HH:mm）" }
+            val reminderAt = if (initialReminder != null && initialReminder.toLocalDate() == reminderDay && initialTime == time) {
+                initialReminder.toInstant().toEpochMilli()
+            } else reminderDay.atTime(time ?: defaultTime).atZone(zone).toInstant().toEpochMilli()
+            val dueAt = plan?.dueAt?.takeIf { due == initialDue }
+                ?: due.atStartOfDay(zone).toInstant().toEpochMilli()
+            val existing = plan ?: PaymentPlan(name = name, amountCents = cents, dueAt = dueAt, zoneId = zone.id)
+            onSave(existing.copy(name = name, amountCents = cents, dueAt = dueAt,
+                reminderEnabled = enabled, reminderAt = reminderAt))
+        } catch (failure: IllegalArgumentException) {
+            error = failure.message
+        }
+    }
+    EditorFrame(
+        title = "",
+        subtitle = "",
+        busy = busy,
+        action = if (plan == null) "添加计划" else null,
+        onAction = savePlan
+    ) {
+        OutlinedTextField(
+            name, { name = it.take(40); error = null }, Modifier.fillMaxWidth(),
+            label = { Text("缴费计划名称") }, singleLine = true
+        )
+        OutlinedTextField(
+            amount, { amount = it.take(12); error = null }, Modifier.fillMaxWidth(),
+            label = { Text("金额（元）") }, prefix = { Text("¥ ") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        )
+        PlanDateField("到期日期", dueDate, initialDue) { dueDate = it; error = null }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(if (plan == null) "开启到期提醒" else "到期提醒", style = MaterialTheme.typography.titleMedium)
+                if (plan != null && !enabled) Subtitle("已关闭")
+            }
+            Switch(enabled, {
+                if (plan == null) newPlanReminder = it else onReminderChange(it)
+                error = null
+            }, enabled = !busy, modifier = Modifier.semantics {
+                contentDescription = "开启到期提醒"
+            })
+        }
+        if (enabled) {
+            PlanDateField("提醒日期", reminderDate, initialDue) { reminderOverride = it; error = null }
+            OutlinedTextField(
+                reminderTime, { reminderTime = it.take(5); error = null }, Modifier.fillMaxWidth(),
+                label = { Text("提醒时间 HH:mm") }, singleLine = true,
+                trailingIcon = {
+                    IconButton({
+                        val time = runCatching { LocalTime.parse(reminderTime) }.getOrDefault(defaultTime)
+                        TimePickerDialog(context, { _, hour, minute ->
+                            reminderTime = LocalTime.of(hour, minute).toString()
+                            error = null
+                        }, time.hour, time.minute, true).show()
+                    }) { Icon(Icons.Outlined.Schedule, "选择提醒时间") }
+                }
+            )
+        }
+        if (plan?.status == "paid") TextButton(onRecord, enabled = !busy) { Text("另记一笔") }
+        FieldError(error)
+        if (plan != null) {
+            PaymentPlanActions(plan, busy, savePlan) { confirmation = it }
+        }
+    }
+}
+
+@Composable
+private fun PaymentPlanActions(
+    plan: PaymentPlan, busy: Boolean, onSave: () -> Unit, onAction: (PlanAction) -> Unit
+) {
+    val stateAction = if (plan.status == "pending") PlanAction.COMPLETE else PlanAction.RESTORE
+    val primaryColors = ButtonDefaults.buttonColors(contentColor = Color.White)
+    val secondaryColors = ButtonDefaults.outlinedButtonColors(
+        containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary
+    )
+    val shape = RoundedCornerShape(14.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Button(onSave, button, enabled = !busy,
+            shape = shape, colors = primaryColors) { Text("保存计划") }
+        OutlinedButton({ onAction(stateAction) }, button,
+            enabled = !busy, shape = shape, colors = secondaryColors) { Text(stateAction.label) }
+        if (plan.status != "cancelled") {
+            OutlinedButton({ onAction(PlanAction.CANCEL) }, button,
+                enabled = !busy, shape = shape, colors = secondaryColors) { Text(PlanAction.CANCEL.label) }
+        }
+        Button({ onAction(PlanAction.DELETE) }, button,
+            enabled = !busy, shape = shape, colors = primaryColors) { Text(PlanAction.DELETE.label) }
+    }
+}
+
+private fun parsePlanDate(value: String, label: String): LocalDate {
+    val date = runCatching { LocalDate.parse(value) }.getOrNull()
+    require(date != null && date.year in 1900..2100) { "请填写有效的${label}（1900～2100 年）" }
+    return date
+}
+
+@Composable
+private fun PlanDateField(label: String, value: String, fallback: LocalDate, onChange: (String) -> Unit) {
+    val context = LocalContext.current
+    OutlinedTextField(
+        value, { onChange(it.take(10)) }, Modifier.fillMaxWidth(),
+        label = { Text(label) }, singleLine = true,
+        trailingIcon = {
+            IconButton({
+                val date = runCatching { LocalDate.parse(value) }.getOrDefault(fallback)
+                DatePickerDialog(context, { _, year, month, day ->
+                    onChange(LocalDate.of(year, month + 1, day).toString())
+                }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+            }) { Icon(Icons.Outlined.CalendarToday, "选择${label}") }
+        }
+    )
 }
 
 @Composable fun ReviewEditor(month:YearMonth,data:LedgerData,busy:Boolean,onSave:(ReviewEntity)->Unit,onDetails:(String?)->Unit) {

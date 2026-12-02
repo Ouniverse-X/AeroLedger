@@ -54,6 +54,10 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
     SETTINGS("设置", Icons.Outlined.Settings)
 }
 
+private const val ADD_PAYMENT_PLAN = "添加缴费计划"
+private const val PLAN_DETAILS_PREFIX = "plan:"
+private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
+
 @Composable private fun LedgerBottomBar(selected: Destination, ready: Boolean, onSelect: (Destination)->Unit, onRecord: ()->Unit) {
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().padding(top=18.dp).background(MaterialTheme.colorScheme.surface))
@@ -90,15 +94,26 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
     val theme = settings.mode
     val themeColor = settings.color
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
-    fun backPage() { settingsPage=when(settingsPage) {
-        "导出账目", "导入账目", "导入结果" -> "数据导入与导出"
-        "无法导入的账目", "跳过的账目" -> "导入账目"
-        "预览账目" -> "导出账目"
-        "数据与隐私" -> "关于"
-        else -> null
-    } }
-    BackHandler(settingsPage != null) { backPage() }
+    val pageStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    fun closePlanPage() {
+        settingsPage?.let(pageStateHolder::removeState)
+        settingsPage = null
+    }
+    fun backPage() {
+        if (settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true) {
+            if (!busy) closePlanPage()
+            return
+        }
+        settingsPage = when (settingsPage) {
+            "导出账目", "导入账目", "导入结果" -> "数据导入与导出"
+            "无法导入的账目", "跳过的账目" -> "导入账目"
+            "预览账目" -> "导出账目"
+            "数据与隐私" -> "关于"
+            else -> null
+        }
+    }
+    BackHandler(settingsPage != null) { backPage() }
     val startupError by vm.startupError.collectAsStateWithLifecycle()
     val preview by vm.importPreview.collectAsStateWithLifecycle()
     val importOutcome by vm.importOutcome.collectAsStateWithLifecycle()
@@ -126,6 +141,31 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
     val landscape=config.screenWidthDp>config.screenHeightDp && config.screenHeightDp<500
     val keyboard=LocalSoftwareKeyboardController.current
     var notifications by remember {mutableStateOf(PaymentReminders.allowed(context))}
+    var showPlanNotificationPrompt by rememberSaveable { mutableStateOf(false) }
+    val planNotificationSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        notifications = PaymentReminders.allowed(context)
+        if (notifications) {
+            vm.restoreReminders()
+            vm.messages.tryEmit(PLAN_NOTIFICATIONS_ENABLED)
+        }
+    }
+    fun enablePlanNotifications() {
+        showPlanNotificationPrompt = false
+        if (PaymentReminders.allowed(context)) {
+            notifications = true
+            vm.restoreReminders()
+            vm.messages.tryEmit(PLAN_NOTIFICATIONS_ENABLED)
+            return
+        }
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val intent = if (manager.areNotificationsEnabled()) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, PaymentReminders.CHANNEL)
+        } else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        runCatching { planNotificationSettings.launch(intent) }
+            .onFailure { vm.messages.tryEmit("请在系统设置中开启缴费计划通知") }
+    }
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer=LifecycleEventObserver {_,event->if(event==Lifecycle.Event.ON_RESUME){
@@ -136,7 +176,19 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
     }
     LaunchedEffect(Unit) {vm.messages.collect{snack.showSnackbar(it)}}
     LaunchedEffect(openedPlan,data.ready) {
-        if(openedPlan!=null&&data.ready) {tab=Destination.PLANS;if(data.plans.any{it.id==openedPlan})sheet="plan:$openedPlan";clearPlan()}
+        if (openedPlan != null && data.ready) {
+            tab = Destination.PLANS
+            if (data.plans.any { it.id == openedPlan }) {
+                sheet = null
+                settingsPage = "$PLAN_DETAILS_PREFIX$openedPlan"
+            }
+            clearPlan()
+        }
+    }
+    fun applyPlanAction(plan: PaymentPlan, action: PlanAction, done: () -> Unit = {}) {
+        val status = action.status
+        if (status == null) vm.deletePlan(plan.id, done)
+        else vm.savePlan(plan.copy(status = status), showSaved = false, done = done)
     }
     val firstNotificationRequest=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notifications=PaymentReminders.allowed(context)
@@ -184,13 +236,23 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
             topBar={
                 Surface(color=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) {
                     Box(Modifier.fillMaxWidth().statusBarsPadding().height(if(landscape)44.dp else 56.dp),contentAlignment=Alignment.Center) {
-                        if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) { Icon(Icons.Outlined.ArrowBack,"返回设置") }
-                        Text(settingsPage ?: tab.title,style=MaterialTheme.typography.titleLarge)
+                        if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) {
+                            val planPage = settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true
+                            Icon(Icons.Outlined.ArrowBack, if (planPage) "返回计划" else "返回设置")
+                        }
+                        val title = if (settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true) "计划详情" else settingsPage ?: tab.title
+                        Text(title,style=MaterialTheme.typography.titleLarge)
                     }
                 }
             },
             bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,data.ready,{tab=it},{sheet="entry:new"})},
-            snackbarHost={SnackbarHost(snack)}
+            snackbarHost = {
+                SnackbarHost(snack) { data ->
+                    if (data.visuals.message == PLAN_NOTIFICATIONS_ENABLED) {
+                        Snackbar(data, containerColor = Color.Black, contentColor = Color.White)
+                    } else Snackbar(data)
+                }
+            }
         ) {padding->
             // Let page content extend behind the raised button instead of reserving a blank strip.
             val contentBottom=(padding.calculateBottomPadding()-if(landscape||settingsPage!=null)0.dp else 18.dp).coerceAtLeast(0.dp)
@@ -207,7 +269,6 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                     }
                 }
               Box(Modifier.weight(1f).fillMaxHeight()) {
-                val pageStateHolder=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 AnimatedContent(
                     targetState=settingsPage,
                     modifier=Modifier.fillMaxSize(),
@@ -232,6 +293,24 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                     page=="管理权限"->PermissionsScreen(::notifyPermission)
                     page=="关于"->AboutScreen {settingsPage="数据与隐私"}
                     page=="数据与隐私"->DataPrivacyScreen()
+                    page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { plan ->
+                        vm.savePlan(plan) {
+                            closePlanPage()
+                            notifications = PaymentReminders.allowed(context)
+                            showPlanNotificationPrompt = plan.reminderEnabled && !notifications
+                        }
+                    }
+                    page?.startsWith(PLAN_DETAILS_PREFIX) == true && data.ready -> {
+                        val plan = data.plans.firstOrNull { it.id.toString() == page.removePrefix(PLAN_DETAILS_PREFIX) }
+                        if (plan == null) {
+                            EmptyState("找不到此缴费计划", "", "返回计划", ::closePlanPage)
+                        } else PaymentEditor(
+                            plan, busy,
+                            onReminderChange = { enabled -> vm.savePlan(plan.copy(reminderEnabled = enabled), showSaved = false) },
+                            onAction = { action -> applyPlanAction(plan, action, ::closePlanPage) },
+                            onRecord = { sheet = "record-plan:${plan.id}" }
+                        ) { vm.savePlan(it, done = ::closePlanPage) }
+                    }
                     page=="数据导入与导出"->DataTransferScreen(busy||!data.ready,{vm.importPreview.value=null;settingsPage="导入账目"},{settingsPage="导出账目"})
                     page=="导出账目"->ExportSelectionScreen(data.entries,busy||!data.ready,{vm.exportPreview=it;settingsPage="预览账目"},::export)
                     page=="预览账目"->ExportPreviewScreen(vm.exportPreview)
@@ -259,14 +338,29 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                     tab==Destination.BILLS->BillsScreen(data,filter,::change,{sheet="entry:${it.id}"},{tab=Destination.SETTINGS;settingsPage="数据导入与导出"},{sheet="text"},
                         {sheet="budget"},{tab=Destination.PLANS})
                     tab==Destination.STATISTICS->StatisticsScreen(data,filter,::change,{change(it);tab=Destination.BILLS},{sheet="review"})
-                    tab==Destination.PLANS->PaymentsScreen(data,notifications,::notifyPermission,{sheet="plan:${it.id}"},{vm.savePlan(it)},
-                        {sheet="record-plan:${it.id}"},{sheet="plan:new"})
+                    tab==Destination.PLANS->PaymentsScreen(data, busy,
+                        { settingsPage = "$PLAN_DETAILS_PREFIX${it.id}" },
+                        { plan, action -> applyPlanAction(plan, action) },
+                        { settingsPage = ADD_PAYMENT_PLAN })
                 }
                 }
                 }
                 if(busy&&sheet==null)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
               }
             }
+        }
+        if (showPlanNotificationPrompt && !notifications) {
+            AlertDialog(
+                onDismissRequest = { showPlanNotificationPrompt = false },
+                title = { Text("开启缴费计划通知") },
+                text = { Text("您暂未开启对应的通知权限，届时您可能无法正常收到到期提醒") },
+                confirmButton = {
+                    TextButton(onClick = ::enablePlanNotifications) { Text("开启通知", fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showPlanNotificationPrompt = false }) { Text("稍后") }
+                }
+            )
         }
         val activeSheet = sheet
         if(activeSheet!=null&&data.ready) ModalBottomSheet(onDismissRequest={if(!busy)sheet=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
@@ -284,7 +378,6 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
                             raw=if(route=="parsed")rawText else "",parsed=if(route=="parsed")CampusParser.parse(rawText,LocalDate.now()) else null,prefill=plan)
                     }
                     route=="budget"->BudgetEditor(filter.month,data.budget(filter.month),busy){vm.setBudget(filter.month,it,close)}
-                    route.startsWith("plan:")->PaymentEditor(data.plans.firstOrNull{it.id.toString()==route.substringAfter(':')},busy){vm.savePlan(it,close)}
                     route=="review"->ReviewEditor(filter.month,data,busy,{vm.saveReview(it,close)},{code->change(filter.copy(day=null,category=code,type=if(code==null)null else "expense"));tab=Destination.BILLS;close()})
                     route=="text"->TextEntrySheet(rawText,{rawText=it}){keyboard?.hide();sheet="parsed"}
                 }

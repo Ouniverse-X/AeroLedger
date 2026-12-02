@@ -20,6 +20,96 @@ class LedgerUiTests {
         compose.waitUntil(30000) {compose.onAllNodesWithText("正在加载…").fetchSemanticsNodes().isEmpty()}
     }
 
+    @Test fun createsPendingPlanWithIndependentReminderDate() {
+        awaitNavigation()
+        val app = ApplicationProvider.getApplicationContext<LedgerApp>()
+        val name = "测试缴费计划-" + java.util.UUID.randomUUID().toString().take(8)
+        val due = java.time.LocalDate.now().plusDays(7)
+        val reminder = due.minusDays(2)
+        try {
+            compose.onNodeWithTag("nav-PLANS").performClick()
+            compose.onNodeWithText("添加计划").performClick()
+            compose.onNodeWithText("到期日期").performScrollTo()
+                .assertTextContains(java.time.LocalDate.now().toString())
+            compose.onNodeWithText("缴费计划名称").performTextInput(name)
+            compose.onNodeWithText("金额（元）").performTextInput("12.50")
+            compose.onNodeWithText("到期日期").performScrollTo().performTextReplacement(due.toString())
+            val reminderDate = compose.onNodeWithText("提醒日期")
+            reminderDate.performScrollTo().assertTextContains(due.toString())
+            val toggle = compose.onNodeWithContentDescription("开启到期提醒")
+            toggle.performScrollTo().performClick()
+            reminderDate.assertDoesNotExist()
+            compose.onNodeWithText("提醒时间 HH:mm").assertDoesNotExist()
+            toggle.performClick()
+            reminderDate.performScrollTo().performTextReplacement(reminder.toString())
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.onNodeWithText("添加计划").performClick()
+            compose.waitUntil(10000) { runBlocking { app.repository.dao.plans().any { it.name == name } } }
+            val saved = runBlocking { app.repository.dao.plans().single { it.name == name } }
+            org.junit.Assert.assertEquals("pending", saved.status)
+            org.junit.Assert.assertEquals(due, saved.dueDate)
+            org.junit.Assert.assertEquals(
+                reminder.atTime(9, 0),
+                java.time.Instant.ofEpochMilli(saved.scheduledReminderAt)
+                    .atZone(java.time.ZoneId.of(saved.zoneId)).toLocalDateTime()
+            )
+            if (!cn.edu.buaa.ledger.reminder.PaymentReminders.allowed(app)) {
+                compose.onNodeWithText("开启缴费计划通知").assertIsDisplayed()
+                compose.onNodeWithText("您暂未开启对应的通知权限，届时您可能无法正常收到到期提醒")
+                    .assertIsDisplayed()
+                compose.onNodeWithText("稍后").performClick()
+                compose.onNodeWithText("开启缴费计划通知").assertDoesNotExist()
+            } else {
+                compose.onNodeWithText("开启缴费计划通知").assertDoesNotExist()
+            }
+            val planCard = hasTestTag("payment-plan-${saved.id}")
+            fun openPlanMenu() {
+                compose.onNodeWithTag("plans-list").performScrollToNode(planCard)
+                compose.onNode(hasContentDescription("计划选项") and hasAnyAncestor(planCard)).performClick()
+            }
+            openPlanMenu()
+            compose.onNodeWithText("查看计划详情").performClick()
+            compose.onNodeWithText("计划详情").assertIsDisplayed()
+            compose.onNodeWithTag("nav-PLANS").assertDoesNotExist()
+            compose.onNodeWithText("待缴").assertDoesNotExist()
+            compose.onNodeWithText("金额（元）").performScrollTo().performTextReplacement("15.25")
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.onNodeWithText("保存计划").performScrollTo().performTouchInput { click() }
+            compose.waitUntil(10000) {
+                runBlocking { app.repository.dao.plan(saved.id)?.amountCents == 1525L }
+            }
+            val updated = runBlocking { app.repository.dao.plan(saved.id)!! }
+            org.junit.Assert.assertEquals(saved.dueAt, updated.dueAt)
+            org.junit.Assert.assertEquals(saved.scheduledReminderAt, updated.scheduledReminderAt)
+            openPlanMenu()
+            compose.onNodeWithText("查看计划详情").performClick()
+            toggle.performScrollTo().performClick()
+            compose.onNodeWithText("已关闭").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("缴费计划已保存").assertDoesNotExist()
+            org.junit.Assert.assertFalse(runBlocking { app.repository.dao.plan(saved.id)!!.reminderEnabled })
+            compose.onNodeWithText("完成计划").performScrollTo().performTouchInput { click() }
+            compose.onNodeWithText("确认已经缴费？").assertIsDisplayed()
+            compose.onNode(hasText("完成计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.onNodeWithText("展开").performScrollTo().performClick()
+            openPlanMenu()
+            compose.onNodeWithText("查看计划详情").performClick()
+            compose.onNodeWithText("已缴").assertDoesNotExist()
+            compose.onNodeWithText("恢复计划").performScrollTo().performClick()
+            compose.onNode(hasText("恢复计划") and hasAnyAncestor(isDialog())).performClick()
+            openPlanMenu()
+            compose.onNodeWithText("删除计划").performClick()
+            compose.onNode(hasText("删除计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.waitUntil(10000) { runBlocking { app.repository.dao.plan(saved.id) == null } }
+        } finally {
+            runBlocking {
+                app.repository.dao.plans().filter { it.name == name }.forEach {
+                    cn.edu.buaa.ledger.reminder.PaymentReminders.cancel(app, it.id)
+                    app.repository.dao.deletePlan(it.id)
+                }
+            }
+        }
+    }
+
     @Test fun navigationKeepsLabelsAlignedAndRecordRaised() {
         awaitNavigation()
         val tabs=listOf("BILLS","STATISTICS","PLANS","SETTINGS")
@@ -34,10 +124,15 @@ class LedgerUiTests {
         compose.onNodeWithTag("nav-PLANS").performClick()
         compose.onNodeWithText("添加计划").performScrollTo().performClick()
         compose.onNodeWithText("添加缴费计划").assertIsDisplayed()
+        compose.onNodeWithTag("nav-PLANS").assertDoesNotExist()
+        compose.onNodeWithText("缴费计划名称").assertIsDisplayed()
+        compose.onNodeWithText("提醒时间 HH:mm").performScrollTo().assertTextContains("09:00")
+        compose.onNodeWithText("待缴").assertDoesNotExist()
+        compose.onNodeWithText("已缴").assertDoesNotExist()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithTag("primary-add",useUnmergedTree=true).performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x, 4f)) }
         compose.onNodeWithText("金额（元）").assertIsDisplayed()
-        compose.onNodeWithText("缴费项目").assertDoesNotExist()
+        compose.onNodeWithText("缴费计划名称").assertDoesNotExist()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithTag("nav-SETTINGS").performClick()
         compose.onNodeWithText("外观").assertIsDisplayed().performClick()

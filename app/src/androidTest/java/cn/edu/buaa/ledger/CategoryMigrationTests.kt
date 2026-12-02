@@ -29,6 +29,7 @@ class CategoryMigrationTests {
                 old.execSQL("CREATE TABLE IF NOT EXISTS `import_rows` (`fileHash` TEXT NOT NULL, `ordinal` INTEGER NOT NULL, `transactionId` TEXT NOT NULL, PRIMARY KEY(`fileHash`, `ordinal`))")
                 old.execSQL("INSERT INTO categories VALUES ('bills','生活缴费','expense',4)")
                 old.execSQL("INSERT INTO transactions VALUES ('legacy','expense',1250,20774,'bills','original','manual','',123,456)")
+                old.execSQL("INSERT INTO payment_plans VALUES (1,'电费',1250,123456789,'Asia/Shanghai','pending',1,1,0)")
                 if(from == 2) {
                     old.execSQL("ALTER TABLE transactions ADD COLUMN customCategory TEXT NOT NULL DEFAULT ''")
                     old.execSQL("INSERT INTO categories VALUES ('other','其他支出','expense',5)")
@@ -37,10 +38,13 @@ class CategoryMigrationTests {
                 old.version = from
             }
             val db = Room.databaseBuilder(app, LedgerDatabase::class.java, name)
-                .addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3).build()
+                .addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3, LedgerDatabase.MIGRATION_3_4).build()
             try {
                 val repo = LedgerRepository(app, db)
                 repo.initialize()
+                val oldPlan = repo.dao.plan(1)!!
+                assertNull(oldPlan.reminderAt)
+                assertEquals(123456789L, oldPlan.scheduledReminderAt)
                 val old = repo.dao.transaction("legacy")!!
                 assertEquals(1250L, old.amountCents)
                 assertEquals(123L, old.createdAt)

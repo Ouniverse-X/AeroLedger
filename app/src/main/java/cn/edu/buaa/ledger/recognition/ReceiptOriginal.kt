@@ -23,16 +23,18 @@ import kotlinx.coroutines.CancellationException
 @Composable
 internal fun ReceiptOriginal(name: String, onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
-    var bitmap by remember(name) { mutableStateOf<Bitmap?>(null) }
-    var error by remember(name) { mutableStateOf<String?>(null) }
     var scale by remember(name) { mutableFloatStateOf(1f) }
     var offset by remember(name) { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(name) {
-        try { bitmap = ReceiptImageReader(context).preview(name) }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { error = failure.message ?: "原图无法打开，请重新导入。" }
-    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val preview by produceState<Result<Bitmap>?>(null, name) {
+            value = try {
+                Result.success(ReceiptImageReader(context).preview(name))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+        }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -48,9 +50,11 @@ internal fun ReceiptOriginal(name: String, onClose: () -> Unit) {
                         scale = next
                     }
                 }) {
-                    if (error != null) Text(error!!, Modifier.padding(20.dp))
-                    else if (bitmap == null) CircularProgressIndicator(Modifier.padding(20.dp))
-                    else Image(bitmap!!.asImageBitmap(), contentDescription = "本次导入的账单原图",
+                    val result = preview
+                    val bitmap = result?.getOrNull()
+                    if (result == null) CircularProgressIndicator(Modifier.padding(20.dp))
+                    else if (bitmap == null) Text(result.exceptionOrNull()?.message ?: "原图无法打开，请重新导入。", Modifier.padding(20.dp))
+                    else Image(bitmap.asImageBitmap(), contentDescription = "本次导入的账单原图",
                         contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().graphicsLayer {
                             scaleX = scale; scaleY = scale
                             translationX = offset.x; translationY = offset.y
