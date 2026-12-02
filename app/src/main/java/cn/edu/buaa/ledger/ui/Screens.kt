@@ -222,6 +222,7 @@ private fun filterCategoryLabel(code: String): String = when (code) {
 @Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,
     onBudget:()->Unit,onAll: (FilterSpec) -> Unit) {
     val today=rememberDeviceDate()
+    val currentMonth = YearMonth.from(today)
     val monthTotal = data.monthEntries(filter.month).totals()
     val budget = data.budget(filter.month)
     val entries = filter.select(data.entries)
@@ -231,20 +232,24 @@ private fun filterCategoryLabel(code: String): String = when (code) {
         showFilter = false
     }
     LazyColumn(modifier=Modifier.testTag("bills-list"),contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { MonthPicker(filter, change, today) }
-                FilterButton(filter, today) { showFilter = true }
-            }
-        }
-        if (filter != FilterSpec(YearMonth.from(today))) item {
+        item { MonthPicker(filter, change, today) }
+        if (filter.month != currentMonth) item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton({ change(FilterSpec(YearMonth.from(today))) }) { Text("回到本月") }
+                TextButton({ change(FilterSpec(currentMonth)) }) { Text("回到本月") }
             }
         }
         item { MonthlyTotalsCard(entries.totals()) }
         item { BudgetCard(budget, monthTotal.expense, onBudget) }
-        item { Text("账单明细", style = MaterialTheme.typography.titleMedium) }
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("账单明细", style = MaterialTheme.typography.titleMedium)
+                FilterButton(filter, today) { showFilter = true }
+            }
+        }
         billRows(entries, 5, onEntry)
         item {
             OutlinedButton({ onAll(filter) }, Modifier.fillMaxWidth()) { Text("查看全部账单") }
