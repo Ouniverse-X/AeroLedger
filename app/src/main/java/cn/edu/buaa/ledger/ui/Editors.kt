@@ -28,15 +28,15 @@ import java.time.*
 import java.util.UUID
 
 @Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String?,onAction:()->Unit,
-    content:@Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(horizontal=20.dp)) {
+    fullPage: Boolean = false, actionEnabled: Boolean = true, content:@Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxWidth().fillMaxHeight(if (fullPage) 1f else .94f).imePadding().padding(horizontal=20.dp)) {
         if (title.isNotBlank()) Text(title,style=MaterialTheme.typography.headlineSmall)
         if(subtitle.isNotBlank()) { Spacer(Modifier.height(5.dp));Subtitle(subtitle) }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
         if (action != null) {
             Spacer(Modifier.height(12.dp))
-            PrimaryButton(action,busy=busy,onClick=onAction)
+            PrimaryButton(action,enabled=actionEnabled,busy=busy,onClick=onAction)
         }
         Spacer(Modifier.height(18.dp))
     }
@@ -44,7 +44,7 @@ import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun EntryEditor(original:TransactionEntity?,defaultDate:LocalDate,busy:Boolean,onSave:(TransactionEntity,()->Unit)->Unit,
-    onClose:()->Unit,onDelete:(String)->Unit,raw:String="",parsed:CampusParser.Result?=null,prefill:PaymentPlan?=null,draft:EntryDraft?=null,onDraftChange:(EntryDraft)->Unit={}) {
+    onClose:()->Unit,onDelete:(String)->Unit,raw:String="",parsed:CampusParser.Result?=null,prefill:PaymentPlan?=null,draft:EntryDraft?=null,onDraftChange:(EntryDraft)->Unit={},page:Boolean=false) {
     val initial = remember(original, defaultDate, raw, parsed, prefill, draft) {
         EntryDrafts.create(original, defaultDate, raw, parsed, prefill, draft)
     }
@@ -69,9 +69,9 @@ import java.util.UUID
     val context=LocalContext.current
     if(deleteConfirm && original!=null) AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("删除这笔账目？")},text={Text("删除后预算、汇总与图表会重新计算。此操作无法撤销。")},
         confirmButton={TextButton({onDelete(original.id);deleteConfirm=false;onClose()}){Text("删除账目",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton({deleteConfirm=false}){Text("保留")}})
-    EditorFrame(if(original!=null)"编辑账目" else if(parsed!=null || draft!=null)"核对账目" else "记账",
-        if(parsed!=null || draft!=null)"从原文中提取的内容，需要你确认后才保存。" else "",busy,
-        if(keepAdding&&original==null)"保存并继续" else "保存账目",onAction={
+    EditorFrame(if(page) "" else if(original!=null)"编辑账目" else if(parsed!=null || draft!=null)"核对账目" else "记账",
+        "",busy,
+        if(keepAdding&&original==null&&parsed==null&&draft==null)"保存并继续" else "保存账目",onAction={
             val cents=try {LedgerRules.parseMoney(amount)} catch(e:IllegalArgumentException){amountError=e.message;return@EditorFrame}
             val day=try {LocalDate.parse(date).also {require(it.year in 1900..2100)}} catch(e:Exception){dateError="请选择有效日期，范围为 1900～2100 年";return@EditorFrame}
             if(transactionTime.isNotEmpty() && !Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]").matches(transactionTime)) {
@@ -82,8 +82,18 @@ import java.util.UUID
                 createdAt=original?.createdAt?:System.currentTimeMillis(),
                 customCategory=if(category in listOf("other", "other_income")) customCategory.trim() else "",
                 transactionTime=transactionTime,transactionZone=if(transactionTime.isEmpty()) "" else transactionZone)
-            onSave(entity) { if(keepAdding&&original==null&&draft==null){entryId=UUID.randomUUID().toString();amount="";note="";amountError=null;transactionTime="";transactionZone="";timeError=null} else onClose() }
-        }) {
+            onSave(entity) {
+                if (keepAdding && original == null && parsed == null && draft == null) {
+                    entryId = UUID.randomUUID().toString()
+                    amount = ""
+                    note = ""
+                    amountError = null
+                    transactionTime = ""
+                    transactionZone = ""
+                    timeError = null
+                } else onClose()
+            }
+        }, fullPage = page) {
         draft?.prompts?.forEach { FieldError(it) }
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("expense" to "支出","income" to "收入").forEach { (value,label) ->
@@ -92,7 +102,7 @@ import java.util.UUID
             }
         }
         if(raw.isNotEmpty()) Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(14.dp)) {
-            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) { Subtitle("录入原文");Text(raw,style=MaterialTheme.typography.bodyMedium);if(parsed!=null)Text(parsed.reason,color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodyMedium) }
+            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) { Subtitle("录入原文");Text(raw,style=MaterialTheme.typography.bodyMedium) }
         }
         if(parsed!=null && parsed.amounts.size>1) {
             Subtitle("检测到多个金额，请选出本次交易金额")
@@ -146,21 +156,34 @@ import java.util.UUID
         OutlinedTextField(note,{note=it.take(200)},Modifier.fillMaxWidth(),label={Text("备注")},placeholder={Text("例如：学一食堂午餐")},minLines=2,
             supportingText={Text("${note.length}/200")},shape=RoundedCornerShape(14.dp))
         if(original?.sourceText?.isNotBlank()==true && raw.isBlank()) Panel { Subtitle("录入来源 · ${original.sourceType}");Text(original.sourceText,style=MaterialTheme.typography.bodyMedium) }
-        if(original==null && draft==null) Row(Modifier.fillMaxWidth().clickable {keepAdding=!keepAdding},verticalAlignment=Alignment.CenterVertically) { Checkbox(keepAdding,{keepAdding=it});Text("保存后继续记下一笔",style=MaterialTheme.typography.bodyMedium) }
+        if(original==null && draft==null && parsed==null) Row(Modifier.fillMaxWidth().clickable {keepAdding=!keepAdding},verticalAlignment=Alignment.CenterVertically) { Checkbox(keepAdding,{keepAdding=it});Text("保存后继续记下一笔",style=MaterialTheme.typography.bodyMedium) }
         else if(original!=null) TextButton({deleteConfirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) {Icon(Icons.Outlined.DeleteOutline,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.error);Spacer(Modifier.width(8.dp));Text("删除这笔账目",color=MaterialTheme.colorScheme.error)}
     }
 }
 
-@Composable fun BudgetEditor(month:YearMonth,current:Long,busy:Boolean,onSave:(Long)->Unit) {
+@Composable fun BudgetEditor(month:YearMonth,current:Long,busy:Boolean,expense:Long,onSave:(Long)->Unit) {
     var value by rememberSaveable {mutableStateOf(if(current==0L)"" else current.money())}
     var error by rememberSaveable {mutableStateOf<String?>(null)}
-    EditorFrame("月预算","${month.year} 年 ${month.monthValue} 月 · 总支出预算",busy,"保存预算",{
+    EditorFrame("","${month.year} 年 ${month.monthValue} 月",busy,"保存预算",{
         try{onSave(LedgerRules.parseMoney(value))}catch(e:IllegalArgumentException){error=e.message}
-    }) {
+    }, fullPage = true) {
+        Panel {
+            Subtitle("本月支出 ¥${expense.money()}")
+            if (current > 0L) {
+                val remaining = current - expense
+                val status = when {
+                    remaining < 0L -> "已超支 ¥${(-remaining).money()}"
+                    remaining == 0L -> "预算已用完"
+                    else -> "预算剩余 ¥${remaining.money()}"
+                }
+                Text(status, style = MaterialTheme.typography.titleMedium)
+                LinearProgressIndicator(progress = { (expense.toFloat() / current).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth())
+            }
+        }
         OutlinedTextField(value,{value=it.take(12);error=null},Modifier.fillMaxWidth(),label={Text("预算（元）")},prefix={Text("¥ ")},
             singleLine=true,textStyle=MaterialTheme.typography.headlineMedium.copy(fontSize=28.sp,lineHeight=36.sp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
             shape=RoundedCornerShape(14.dp),isError=error!=null,supportingText={Text(error?:"0.01～999999.99 元")})
-        Panel { Subtitle("预算只计算这个月实际记录的支出，收入不会抵扣已支出。修改账目后，剩余额度会自动更新。") }
     }
 }
 
@@ -332,7 +355,7 @@ private fun PlanDateField(label: String, value: String, fallback: LocalDate, onC
     var confirm by remember {mutableStateOf(false)}
     if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("按最新账目重新生成？")},text={Text("将替换当前编辑框内容。点击“保存回顾”后才会覆盖已保存的回顾。")},
         confirmButton={TextButton({body=generate();basis=signature;generatedAt=System.currentTimeMillis();confirm=false}){Text("重新生成")}},dismissButton={TextButton({confirm=false}){Text("保留编辑")}})
-    EditorFrame("月度回顾","$month · 全月 / 全部类别 · 本地统计生成",busy,"保存回顾",{onSave(ReviewEntity(month.toString(),body,basis,generatedAt))}) {
+    EditorFrame("","$month · 全月",busy,"保存回顾",{onSave(ReviewEntity(month.toString(),body,basis,generatedAt))}, fullPage = true) {
         Panel {
             SectionHeader("当前统计依据","查看明细"){onDetails(null)}
             Text("${totals.count} 笔账目",style=MaterialTheme.typography.titleMedium)
@@ -340,8 +363,8 @@ private fun PlanDateField(label: String, value: String, fallback: LocalDate, onC
             Subtitle(if(budget==0L)"尚未设置月度预算" else "预算 ¥${budget.money()} · 剩余额度 ¥${(budget-totals.expense).money()}")
             entries.filter{it.type=="expense"}.groupBy{it.categoryCode}.forEach{(code,list)->TextButton({onDetails(code)},contentPadding=PaddingValues(0.dp)) {Text("${categoryName(code)} ¥${list.sumOf{it.amountCents}.money()}");Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp))}}
         }
-        if(basis!=signature) FieldError("账目或预算已经变化。当前编辑稿已保留，建议核对后重新生成。")
-        OutlinedTextField(body,{body=it.take(10000)},Modifier.fillMaxWidth(),label={Text("回顾与预算建议 · 可编辑")},minLines=12,shape=RoundedCornerShape(14.dp),supportingText={Text("${body.length}/10000 · 建议不会直接修改预算")})
+        if(basis!=signature) FieldError("账目或预算已更新，可重新生成回顾。")
+        OutlinedTextField(body,{body=it.take(10000)},Modifier.fillMaxWidth(),label={Text("回顾")},minLines=12,shape=RoundedCornerShape(14.dp),supportingText={Text("${body.length}/10000")})
         OutlinedButton({confirm=true},Modifier.fillMaxWidth(),enabled=!busy){Icon(Icons.Outlined.Refresh,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("按当前账目重新生成")}
     }
 }

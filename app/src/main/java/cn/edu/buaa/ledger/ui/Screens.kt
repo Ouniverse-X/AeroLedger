@@ -43,34 +43,6 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable fun BudgetCard(budget: Long, expense: Long, edit: () -> Unit) {
-    val remaining=budget-expense
-    Panel {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.AccountBalanceWallet,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(22.dp))
-                Text("月度预算",style=MaterialTheme.typography.titleMedium)
-            }
-            TextButton(edit) { Text(if(budget==0L) "设置预算" else "调整") }
-        }
-        if(budget==0L) {
-            Subtitle("尚未设置预算")
-        } else {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Tag(when { remaining<0->"已超支";remaining==0L->"预算已用完";else->"剩余额度" },if(remaining<0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                Money(kotlin.math.abs(remaining),Modifier.weight(1f),size=26,color=if(remaining<0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            }
-            LinearProgressIndicator(progress={(expense.toFloat()/budget).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(8.dp),
-                color=if(remaining<0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
-            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Subtitle("预算 ¥${budget.money()}")
-                Subtitle("已用 %.1f%%".format(java.util.Locale.CHINA,expense*100.0/budget))
-            }
-        }
-    }
-}
-
 @Composable
 private fun FilterButton(filter: FilterSpec, today: LocalDate, onClick: () -> Unit) {
     val active = filter != FilterSpec(YearMonth.from(today))
@@ -160,7 +132,7 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
     category?.let(::categoryName)
 ).joinToString(" · ")
 
-@Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,onText:()->Unit,
+@Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,
     onBudget:()->Unit) {
     val today=rememberDeviceDate()
     val monthTotal = data.monthEntries(filter.month).totals()
@@ -202,10 +174,7 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("账单明细", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onText) { Text("文本记账") }
-            }
+            Text("账单明细", style = MaterialTheme.typography.titleMedium)
             val scope = filter.scopeLabel()
             if (scope.isNotEmpty()) {
                 Subtitle("$scope · ${entries.size} 笔 · 支 ¥${total.expense.money()} · 收 ¥${total.income.money()}")

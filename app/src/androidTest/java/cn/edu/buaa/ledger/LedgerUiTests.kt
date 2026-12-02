@@ -252,6 +252,22 @@ class LedgerUiTests {
         } finally { runBlocking { store.setTheme(originalMode);store.setThemeColor(originalColor) } }
     }
 
+    @Test fun textRecordCanReturnToBothDraftsWithoutSaving() {
+        awaitNavigation()
+        compose.onNodeWithTag("primary-add", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("金额（元）").performTextInput("8.50")
+        compose.onNodeWithText("文本记账").performClick()
+        val raw = "2026-11-04 午餐 12.50 元"
+        compose.onNodeWithText("粘贴或输入消费记录").performTextInput(raw)
+        compose.onNodeWithText("提取并核对账目").performClick()
+        compose.onNodeWithText("核对账目").assertIsDisplayed()
+        compose.onNodeWithText("金额（元）").assertTextContains("12.50")
+        compose.onNodeWithContentDescription("返回记账").performClick()
+        compose.onNodeWithText("粘贴或输入消费记录").assertTextContains(raw)
+        compose.onNodeWithText("手动记账").performClick()
+        compose.onNodeWithText("金额（元）").assertTextContains("8.50")
+    }
+
     @Test fun recordEditBudgetAndScreens() {
       val note="界面测试午餐-"+java.util.UUID.randomUUID().toString().take(8)
       try {
