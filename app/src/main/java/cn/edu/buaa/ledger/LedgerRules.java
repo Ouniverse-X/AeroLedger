@@ -72,18 +72,21 @@ public final class LedgerRules {
     }
 
     public static String review(String month, Summary s, long budget) {
-        if (s.count == 0) return month + " 暂无账目，无法生成消费回顾。可在记录收支后重新生成。";
-        StringBuilder b = new StringBuilder(month + " 消费回顾\n\n");
-        b.append("统计依据：本月全部 ").append(s.count).append(" 笔账目。收入 ¥").append(money(s.income))
-            .append("，支出 ¥").append(money(s.expense)).append("，收支结余 ¥").append(money(s.balance())).append("。\n");
-        for (Map.Entry<String, Long> c : s.categories.entrySet())
-            b.append(c.getKey()).append("支出 ¥").append(money(c.getValue())).append("；");
-        b.append("\n\n预算建议：");
-        if (budget == 0) b.append("本月尚未设置预算。可参考本月已支出 ¥").append(money(s.expense)).append("，结合剩余天数和计划开销设定预算。");
-        else if (s.expense > budget) b.append("预算 ¥").append(money(budget)).append("，已超出 ¥").append(money(s.expense - budget)).append("。建议先核对上述支出类别，再按实际需求调整预算。");
-        else b.append("预算 ¥").append(money(budget)).append("，剩余额度 ¥").append(money(budget - s.expense)).append("。后续消费可参考该额度安排。");
-        b.append("\n\n本回顾由本地统计规则生成，可编辑；不推断未记录的消费。修改账目后请重新生成。\n统计范围：")
-            .append(month).append("-01 至 ").append(java.time.YearMonth.parse(month).atEndOfMonth()).append("；全部类别。");
+        if (s.count == 0) return month + " 暂无账目";
+        StringBuilder b = new StringBuilder(month + " · " + s.count + " 笔\n");
+        b.append("收入 ¥").append(money(s.income))
+            .append(" · 支出 ¥").append(money(s.expense))
+            .append(" · 结余 ¥").append(money(s.balance())).append("\n");
+        for (Map.Entry<String, Long> category : s.categories.entrySet()) {
+            b.append(category.getKey()).append(" ¥").append(money(category.getValue())).append("\n");
+        }
+        if (budget == 0) {
+            b.append("未设置预算");
+        } else {
+            b.append("预算 ¥").append(money(budget)).append(" · ");
+            if (s.expense > budget) b.append("已超出 ¥").append(money(s.expense - budget));
+            else b.append("剩余额度 ¥").append(money(budget - s.expense));
+        }
         return b.toString();
     }
 }

@@ -45,7 +45,6 @@ import kotlinx.coroutines.*
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.time.*
-import java.util.UUID
 
 private enum class Destination(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     BILLS("账单", Icons.Outlined.ReceiptLong),
@@ -53,6 +52,17 @@ private enum class Destination(val title: String, val icon: androidx.compose.ui.
     PLANS("计划", Icons.Outlined.EventNote),
     SETTINGS("设置", Icons.Outlined.Settings)
 }
+
+private const val RECORD_PAGE = "记账"
+private const val TEXT_REVIEW_PAGE = "核对账目"
+private const val BUDGET_PAGE = "月度预算"
+private const val REVIEW_PAGE = "月度回顾"
+private const val ANNUAL_REVIEW_PAGE = "年度回顾"
+private const val MONTH_REVIEW_CONTENT = "review:month"
+private const val YEAR_REVIEW_CONTENT = "review:year"
+private const val BILL_DETAILS_PAGE = "账单明细"
+private const val IMPORT_RESULT_PAGE = "导入结果"
+private const val EDIT_ENTRY_PREFIX = "edit-entry:"
 
 private const val ADD_PAYMENT_PLAN = "添加缴费计划"
 private const val PLAN_DETAILS_PREFIX = "plan:"
@@ -95,12 +105,58 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val themeColor = settings.color
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     val pageStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var detailFilter by rememberSaveable { mutableStateOf<FilterSpec?>(null) }
+    var detailOrigin by rememberSaveable { mutableStateOf<String?>(null) }
+    var editFromDetails by rememberSaveable { mutableStateOf(false) }
+    fun openBillDetails(filter: FilterSpec?) {
+        detailOrigin = settingsPage
+        detailFilter = filter
+        settingsPage = BILL_DETAILS_PAGE
+    }
+    fun openEntry(entry: TransactionEntity) {
+        editFromDetails = settingsPage == BILL_DETAILS_PAGE
+        settingsPage = "$EDIT_ENTRY_PREFIX${entry.id}"
+    }
+    var selectedReviewMonth by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedReviewYear by rememberSaveable { mutableStateOf<String?>(null) }
     val busy by vm.busy.collectAsStateWithLifecycle()
     fun closePlanPage() {
         settingsPage?.let(pageStateHolder::removeState)
         settingsPage = null
     }
+    fun closeLedgerPage() {
+        settingsPage?.let(pageStateHolder::removeState)
+        if (settingsPage == TEXT_REVIEW_PAGE) pageStateHolder.removeState(RECORD_PAGE)
+        settingsPage = if (settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true && editFromDetails) {
+            BILL_DETAILS_PAGE
+        } else null
+    }
     fun backPage() {
+        if (settingsPage in listOf(MONTH_REVIEW_CONTENT, YEAR_REVIEW_CONTENT)) {
+            if (!busy) {
+                val page = settingsPage
+                pageStateHolder.removeState(page!!)
+                settingsPage = if (page == MONTH_REVIEW_CONTENT) REVIEW_PAGE else ANNUAL_REVIEW_PAGE
+            }
+            return
+        }
+        if (settingsPage == BILL_DETAILS_PAGE) {
+            pageStateHolder.removeState(BILL_DETAILS_PAGE)
+            settingsPage = detailOrigin
+            return
+        }
+        if (settingsPage == TEXT_REVIEW_PAGE) {
+            if (!busy) {
+                pageStateHolder.removeState(TEXT_REVIEW_PAGE)
+                settingsPage = RECORD_PAGE
+            }
+            return
+        }
+        if (settingsPage in listOf(RECORD_PAGE, BUDGET_PAGE, REVIEW_PAGE, ANNUAL_REVIEW_PAGE) ||
+            settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true) {
+            if (!busy) closeLedgerPage()
+            return
+        }
         if (settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true) {
             if (!busy) closePlanPage()
             return
@@ -120,21 +176,36 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val dark=theme=="dark"||theme=="system"&&isSystemInDarkTheme()
     LaunchedEffect(dark) {onDark(dark)}
     var tab by rememberSaveable {mutableStateOf(Destination.BILLS)}
-    var filter by remember {mutableStateOf(vm.filter)}
-    fun change(next:FilterSpec) {filter=next;vm.filter=next}
+    var filter by remember { mutableStateOf(vm.billsFilter.copy(day = null)) }
+    var statisticsFilter by remember { mutableStateOf(FilterSpec(vm.statisticsFilter.month)) }
+    fun change(next: FilterSpec) { filter = next.copy(day = null); vm.billsFilter = filter }
+    fun changeStatistics(next: FilterSpec) { statisticsFilter = FilterSpec(next.month); vm.statisticsFilter = statisticsFilter }
     val today = rememberDeviceDate()
     var lastToday by remember { mutableStateOf(today) }
-    LaunchedEffect(today, tab) {
-        if (today != lastToday && filter.month == YearMonth.from(lastToday)) {
-            change(filter.copy(month=YearMonth.from(today),day=null))
+    LaunchedEffect(today) {
+        fun updated(current: FilterSpec): FilterSpec {
+            val currentMonth = YearMonth.from(today)
+            return if (current.month > currentMonth ||
+                (today != lastToday && current.day == null && current.month == YearMonth.from(lastToday))) {
+                current.copy(month = currentMonth, day = null)
+            } else current
         }
+        change(updated(filter))
+        changeStatistics(updated(statisticsFilter))
         lastToday = today
-        if (tab == Destination.BILLS && filter.month > YearMonth.from(today)) {
-            change(filter.copy(month=EntryDates.homeMonth(filter.month,today),day=null))
+    }
+    var rawText by rememberSaveable { mutableStateOf("") }
+    fun openRecord() {
+        rawText = ""
+        settingsPage = RECORD_PAGE
+    }
+    fun saveNewEntry(entry: TransactionEntity, done: () -> Unit) {
+        vm.saveEntry(entry, false) {
+            val date = LocalDate.ofEpochDay(entry.dateEpochDay)
+            change(FilterSpec(YearMonth.from(date), day = if (filter.day != null) date else null))
+            done()
         }
     }
-    var sheet by rememberSaveable {mutableStateOf<String?>(null)}
-    var rawText by rememberSaveable {mutableStateOf("")}
     val snack=remember{SnackbarHostState()}
     val context=LocalContext.current
     val config=LocalConfiguration.current
@@ -179,16 +250,15 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         if (openedPlan != null && data.ready) {
             tab = Destination.PLANS
             if (data.plans.any { it.id == openedPlan }) {
-                sheet = null
                 settingsPage = "$PLAN_DETAILS_PREFIX$openedPlan"
             }
             clearPlan()
         }
     }
-    fun applyPlanAction(plan: PaymentPlan, action: PlanAction, done: () -> Unit = {}) {
+    fun applyPlanAction(plan: PaymentPlan, action: PlanAction) {
         val status = action.status
-        if (status == null) vm.deletePlan(plan.id, done)
-        else vm.savePlan(plan.copy(status = status), showSaved = false, done = done)
+        if (status == null) vm.deletePlan(plan.id)
+        else vm.savePlan(plan.copy(status = status), showSaved = false)
     }
     val firstNotificationRequest=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notifications=PaymentReminders.allowed(context)
@@ -238,14 +308,27 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     Box(Modifier.fillMaxWidth().statusBarsPadding().height(if(landscape)44.dp else 56.dp),contentAlignment=Alignment.Center) {
                         if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) {
                             val planPage = settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true
-                            Icon(Icons.Outlined.ArrowBack, if (planPage) "返回计划" else "返回设置")
+                            val label = when {
+                                planPage -> "返回计划"
+                                settingsPage == TEXT_REVIEW_PAGE -> "返回记账"
+                                tab == Destination.SETTINGS && settingsPage !in listOf(RECORD_PAGE, TEXT_REVIEW_PAGE, BILL_DETAILS_PAGE) &&
+                                    settingsPage?.startsWith(EDIT_ENTRY_PREFIX) != true -> "返回设置"
+                                else -> "返回"
+                            }
+                            Icon(Icons.Outlined.ArrowBack, label)
                         }
-                        val title = if (settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true) "计划详情" else settingsPage ?: tab.title
+                        val title = when {
+                            settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true -> "计划详情"
+                            settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true -> "编辑账目"
+                            settingsPage == MONTH_REVIEW_CONTENT -> REVIEW_PAGE
+                            settingsPage == YEAR_REVIEW_CONTENT -> ANNUAL_REVIEW_PAGE
+                            else -> settingsPage ?: tab.title
+                        }
                         Text(title,style=MaterialTheme.typography.titleLarge)
                     }
                 }
             },
-            bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,data.ready,{tab=it},{sheet="entry:new"})},
+            bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,data.ready,{tab=it},::openRecord)},
             snackbarHost = {
                 SnackbarHost(snack) { data ->
                     if (data.visuals.message == PLAN_NOTIFICATIONS_ENABLED) {
@@ -257,9 +340,9 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
             // Let page content extend behind the raised button instead of reserving a blank strip.
             val contentBottom=(padding.calculateBottomPadding()-if(landscape||settingsPage!=null)0.dp else 18.dp).coerceAtLeast(0.dp)
             Row(Modifier.padding(start=padding.calculateStartPadding(LocalLayoutDirection.current),
-                end=padding.calculateEndPadding(LocalLayoutDirection.current),top=padding.calculateTopPadding(),bottom=contentBottom).fillMaxSize()) {
+                end=padding.calculateEndPadding(LocalLayoutDirection.current),top=padding.calculateTopPadding(),bottom=contentBottom).fillMaxSize().then(if (settingsPage != null) Modifier.navigationBarsPadding() else Modifier)) {
                 if(landscape&&settingsPage==null)NavigationRail(containerColor=MaterialTheme.colorScheme.surface,windowInsets=WindowInsets(0,0,0,0)) {
-                    FilledIconButton(onClick={sheet="entry:new"},enabled=data.ready,
+                    FilledIconButton(onClick=::openRecord,enabled=data.ready,
                         modifier=Modifier.size(48.dp).testTag("primary-add").semantics {contentDescription="记账"}) {Icon(Icons.Outlined.Add,null)}
                     Destination.entries.forEach { destination ->
                         NavigationRailItem(selected=tab==destination,onClick={tab=destination},
@@ -273,11 +356,15 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     targetState=settingsPage,
                     modifier=Modifier.fillMaxSize(),
                     transitionSpec={
-                        fun depth(page:String?)=when(page) {
-                            "无法导入的账目", "跳过的账目", "预览账目" -> 3
-                            null -> 0
-                            "导出账目", "导入账目", "导入结果", "数据与隐私" -> 2
-                            else -> 1
+                        fun depth(page:String?): Int = when {
+                            page?.startsWith(EDIT_ENTRY_PREFIX) == true -> if (editFromDetails) 4 else 1
+                            page == BILL_DETAILS_PAGE -> if (detailOrigin == IMPORT_RESULT_PAGE) 3 else 2
+                            else -> when (page) {
+                                "无法导入的账目", "跳过的账目", "预览账目" -> 3
+                                null -> 0
+                                "导出账目", "导入账目", IMPORT_RESULT_PAGE, "数据与隐私", TEXT_REVIEW_PAGE -> 2
+                                else -> 1
+                            }
                         }
                         val direction=if(depth(targetState)<depth(initialState))-1 else 1
                         (slideInHorizontally(tween(280)) { direction * it / 8 } + fadeIn(tween(220))) togetherWith
@@ -306,9 +393,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                             EmptyState("找不到此缴费计划", "", "返回计划", ::closePlanPage)
                         } else PaymentEditor(
                             plan, busy,
-                            onReminderChange = { enabled -> vm.savePlan(plan.copy(reminderEnabled = enabled), showSaved = false) },
-                            onAction = { action -> applyPlanAction(plan, action, ::closePlanPage) },
-                            onRecord = { sheet = "record-plan:${plan.id}" }
+                            onReminderChange = { enabled -> vm.savePlan(plan.copy(reminderEnabled = enabled), showSaved = false) }
                         ) { vm.savePlan(it, done = ::closePlanPage) }
                     }
                     page=="数据导入与导出"->DataTransferScreen(busy||!data.ready,{vm.importPreview.value=null;settingsPage="导入账目"},{settingsPage="导出账目"})
@@ -321,23 +406,82 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                             val outcome=vm.repository.commitImport(selected)
                             if(outcome.added>0) {
                                 vm.importOutcome.value=outcome
-                                vm.importedMonth=selected.rows.filter{it.state=="valid"}.mapNotNull{it.entry?.dateEpochDay}
-                                    .maxOrNull()?.let{YearMonth.from(LocalDate.ofEpochDay(it))}
-                                settingsPage="导入结果"
+                                settingsPage = IMPORT_RESULT_PAGE
                             } else vm.importPreview.value=selected.copy(rows=selected.rows.map {
                                 if(it.state=="valid")it.copy(state="duplicate") else it
                             })
                         } }
                     }
                     page in listOf("无法导入的账目","跳过的账目")->preview?.let { ImportReasonsScreen(it,page=="跳过的账目") }
-                    page=="导入结果"->ImportResultScreen(importOutcome,{vm.importPreview.value=null;settingsPage="导入账目"}) {
-                        settingsPage=null;tab=Destination.BILLS;change(filter.copy(month=vm.importedMonth ?: filter.month,day=null,type=null,category=null))
-                    }
+                    page == IMPORT_RESULT_PAGE -> ImportResultScreen(importOutcome, {
+                        vm.importPreview.value = null
+                        settingsPage = "导入账目"
+                    }) { openBillDetails(null) }
                     page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"})
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
-                    tab==Destination.BILLS->BillsScreen(data,filter,::change,{sheet="entry:${it.id}"},{tab=Destination.SETTINGS;settingsPage="数据导入与导出"},{sheet="text"},
-                        {sheet="budget"},{tab=Destination.PLANS})
-                    tab==Destination.STATISTICS->StatisticsScreen(data,filter,::change,{change(it);tab=Destination.BILLS},{sheet="review"})
+                    page == RECORD_PAGE -> RecordPage(rawText, { rawText = it }, busy,
+                        EntryDates.defaultDate(filter, today), ::saveNewEntry, ::closeLedgerPage) {
+                        keyboard?.hide()
+                        settingsPage = TEXT_REVIEW_PAGE
+                    }
+                    page == TEXT_REVIEW_PAGE -> {
+                        val parsed = remember(rawText, today) { CampusParser.parse(rawText, today) }
+                        EntryEditor(null, today, busy, ::saveNewEntry, ::closeLedgerPage, {},
+                            raw = rawText, parsed = parsed, page = true)
+                    }
+                    page == BILL_DETAILS_PAGE -> {
+                        val scope = detailFilter
+                        val ids = importOutcome?.addedIds
+                        if (scope == null && ids == null) {
+                            EmptyState("导入结果已失效", "", "返回", ::backPage)
+                        } else {
+                            val entries = if (scope != null) scope.select(data.entries)
+                                else data.entries.filter { it.id in ids.orEmpty() }
+                            BillDetailsScreen(entries, scope, ::openEntry, allowDayFilter = detailOrigin == null && tab == Destination.BILLS)
+                        }
+                    }
+                    page?.startsWith(EDIT_ENTRY_PREFIX) == true -> {
+                        val entry = data.entries.firstOrNull { it.id == page.removePrefix(EDIT_ENTRY_PREFIX) }
+                        if (entry == null) {
+                            EmptyState("找不到此账目", "", "返回", ::closeLedgerPage)
+                        } else {
+                            EntryEditor(entry, today, busy, { item, done -> vm.saveEntry(item, true, done) },
+                                ::closeLedgerPage, vm::deleteEntry, page = true)
+                        }
+                    }
+                    page == BUDGET_PAGE -> BudgetEditor(
+                        filter.month, data.budget(filter.month), busy,
+                        expense = data.monthEntries(filter.month).totals().expense
+                    ) { vm.setBudget(filter.month, it, ::closeLedgerPage) }
+                    page == REVIEW_PAGE -> ReviewPeriodScreen(false,
+                        selectedReviewMonth?.let(YearMonth::parse), today,
+                        { selectedReviewMonth = it.toString() }, { settingsPage = MONTH_REVIEW_CONTENT })
+                    page == ANNUAL_REVIEW_PAGE -> ReviewPeriodScreen(true,
+                        selectedReviewYear?.let(YearMonth::parse), today,
+                        { selectedReviewYear = it.toString() }, { settingsPage = YEAR_REVIEW_CONTENT })
+                    page == YEAR_REVIEW_CONTENT -> Column(Modifier.fillMaxSize().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("${selectedReviewYear?.let(YearMonth::parse)?.year ?: today.year} 年",
+                            style = MaterialTheme.typography.titleLarge)
+                        EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.DateRange)
+                    }
+                    page == MONTH_REVIEW_CONTENT -> {
+                        val month = selectedReviewMonth?.let(YearMonth::parse) ?: YearMonth.from(today)
+                        key(month) {
+                            ReviewEditor(month, data, busy,
+                                { review -> vm.saveReview(review) { pageStateHolder.removeState(MONTH_REVIEW_CONTENT); settingsPage = REVIEW_PAGE } },
+                                { code -> openBillDetails(FilterSpec(month,
+                                    type = if (code == null) null else "expense", category = code)) })
+                        }
+                    }
+                    tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
+                        BillsScreen(data, filter, ::change, ::openEntry,
+                            { settingsPage = BUDGET_PAGE }, ::openBillDetails)
+                    }
+                    tab==Destination.STATISTICS->pageStateHolder.SaveableStateProvider(Destination.STATISTICS.name) {
+                        StatisticsScreen(data, statisticsFilter, ::changeStatistics,
+                            ::openBillDetails, { settingsPage = REVIEW_PAGE }, { settingsPage = ANNUAL_REVIEW_PAGE })
+                    }
                     tab==Destination.PLANS->PaymentsScreen(data, busy,
                         { settingsPage = "$PLAN_DETAILS_PREFIX${it.id}" },
                         { plan, action -> applyPlanAction(plan, action) },
@@ -345,7 +489,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                 }
                 }
                 }
-                if(busy&&sheet==null)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                if(busy)LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
               }
             }
         }
@@ -362,35 +506,41 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                 }
             )
         }
-        val activeSheet = sheet
-        if(activeSheet!=null&&data.ready) ModalBottomSheet(onDismissRequest={if(!busy)sheet=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
-            containerColor=MaterialTheme.colorScheme.surface,dragHandle={BottomSheetDefaults.DragHandle()}) {
-            key(activeSheet) {
-                val route=activeSheet
-                val close:()->Unit={sheet=null}
-                when {
-                    route.startsWith("entry:")||route.startsWith("record-plan:")||route=="parsed"->{
-                        val id=route.substringAfter(':',"")
-                        val original=data.entries.firstOrNull{it.id==id}
-                        val plan=if(route.startsWith("record-plan:"))data.plans.firstOrNull{it.id.toString()==id} else null
-                        EntryEditor(original,EntryDates.defaultDate(filter,today),busy,
-                            {entry,done->vm.saveEntry(entry,original!=null){val date=LocalDate.ofEpochDay(entry.dateEpochDay);change(filter.copy(month=YearMonth.from(date),day=if(filter.day!=null)date else null,type=null,category=null));done()}},close,vm::deleteEntry,
-                            raw=if(route=="parsed")rawText else "",parsed=if(route=="parsed")CampusParser.parse(rawText,LocalDate.now()) else null,prefill=plan)
-                    }
-                    route=="budget"->BudgetEditor(filter.month,data.budget(filter.month),busy){vm.setBudget(filter.month,it,close)}
-                    route=="review"->ReviewEditor(filter.month,data,busy,{vm.saveReview(it,close)},{code->change(filter.copy(day=null,category=code,type=if(code==null)null else "expense"));tab=Destination.BILLS;close()})
-                    route=="text"->TextEntrySheet(rawText,{rawText=it}){keyboard?.hide();sheet="parsed"}
-                }
-            }
-        }
     }
 }
 
-@Composable private fun TextEntrySheet(raw:String,change:(String)->Unit,onParse:()->Unit) {
-    EditorFrame("文本记账","本地规则提取，不发送到网络；结果由你确认。",false,"提取并核对账目",onParse) {
-        OutlinedTextField(raw,{change(it.take(2000))},Modifier.fillMaxWidth(),label={Text("粘贴或输入消费记录")},placeholder={Text("例如：2026-11-04 学一食堂午餐 12.5 元")},minLines=6,shape=RoundedCornerShape(14.dp),supportingText={Text("${raw.length}/2000")})
-        Panel {Text("示例",style=MaterialTheme.typography.titleMedium);listOf("${LocalDate.now()} 学一食堂午餐 12.5 元","今天地铁通勤 6 元","昨天收到助教劳务 500 元").forEach{example->TextButton({change(example)},Modifier.fillMaxWidth()){Text(example)}}}
-        Subtitle("多个金额、日期缺失或格式不清时会留待核对；确认前不会生成正式账目。")
+@Composable
+private fun RecordPage(
+    raw: String,
+    onRawChange: (String) -> Unit,
+    busy: Boolean,
+    defaultDate: LocalDate,
+    onSave: (TransactionEntity, () -> Unit) -> Unit,
+    onClose: () -> Unit,
+    onParse: () -> Unit
+) {
+    var textMode by rememberSaveable { mutableStateOf(false) }
+    val drafts = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = if (textMode) 1 else 0) {
+            Tab(!textMode, { textMode = false }, enabled = !busy, text = { Text("手动记账") })
+            Tab(textMode, { textMode = true }, enabled = !busy, text = { Text("文本记账") })
+        }
+        Box(Modifier.weight(1f)) {
+            if (textMode) {
+                EditorFrame("", "", busy, "提取并核对账目", onParse, fullPage = true,
+                    actionEnabled = raw.isNotBlank()) {
+                    OutlinedTextField(raw, { onRawChange(it.take(2000)) }, Modifier.fillMaxWidth(),
+                        label = { Text("粘贴或输入消费记录") },
+                        minLines = 6, shape = RoundedCornerShape(14.dp),
+                        supportingText = { Text("${raw.length}/2000") })
+                }
+            } else {
+                drafts.SaveableStateProvider("manual") {
+                    EntryEditor(null, defaultDate, busy, onSave, onClose, {}, page = true)
+                }
+            }
+        }
     }
 }
 

@@ -74,7 +74,7 @@ class LedgerUiTests {
             compose.onNodeWithText("待缴").assertDoesNotExist()
             compose.onNodeWithText("金额（元）").performScrollTo().performTextReplacement("15.25")
             androidx.test.espresso.Espresso.closeSoftKeyboard()
-            compose.onNodeWithText("保存计划").performScrollTo().performTouchInput { click() }
+            compose.onNodeWithText("保存计划").performClick()
             compose.waitUntil(10000) {
                 runBlocking { app.repository.dao.plan(saved.id)?.amountCents == 1525L }
             }
@@ -85,18 +85,31 @@ class LedgerUiTests {
             compose.onNodeWithText("查看计划详情").performClick()
             toggle.performScrollTo().performClick()
             compose.onNodeWithText("已关闭").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("缴费计划已保存").assertDoesNotExist()
             org.junit.Assert.assertFalse(runBlocking { app.repository.dao.plan(saved.id)!!.reminderEnabled })
-            compose.onNodeWithText("完成计划").performScrollTo().performTouchInput { click() }
+            compose.onNodeWithText("完成计划").assertDoesNotExist()
+            compose.onNodeWithText("取消计划").assertDoesNotExist()
+            compose.onNodeWithText("删除计划").assertDoesNotExist()
+            compose.onNodeWithTag("settings-back").performClick()
+            val complete = hasText("完成计划") and hasAnyAncestor(planCard)
+            compose.onNodeWithTag("plans-list").performScrollToNode(complete)
+            compose.onNode(complete).performClick()
             compose.onNodeWithText("确认已经缴费？").assertIsDisplayed()
             compose.onNode(hasText("完成计划") and hasAnyAncestor(isDialog())).performClick()
             compose.onNodeWithText("展开").performScrollTo().performClick()
             openPlanMenu()
             compose.onNodeWithText("查看计划详情").performClick()
             compose.onNodeWithText("已缴").assertDoesNotExist()
-            compose.onNodeWithText("恢复计划").performScrollTo().performClick()
-            compose.onNode(hasText("恢复计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.onNodeWithText("恢复计划").assertDoesNotExist()
+            compose.onNodeWithTag("settings-back").performClick()
             openPlanMenu()
+            compose.onNodeWithText("恢复计划").performClick()
+            compose.onNode(hasText("恢复计划") and hasAnyAncestor(isDialog())).performClick()
+            compose.waitUntil(10000) { runBlocking { app.repository.dao.plan(saved.id)?.status == "pending" } }
+            val restored = runBlocking { app.repository.dao.plan(saved.id)!! }
+            org.junit.Assert.assertEquals(updated.scheduledReminderAt, restored.scheduledReminderAt)
+            org.junit.Assert.assertFalse(restored.reminderEnabled)
+            openPlanMenu()
+            compose.onNodeWithText("恢复计划").assertDoesNotExist()
             compose.onNodeWithText("删除计划").performClick()
             compose.onNode(hasText("删除计划") and hasAnyAncestor(isDialog())).performClick()
             compose.waitUntil(10000) { runBlocking { app.repository.dao.plan(saved.id) == null } }
@@ -250,6 +263,154 @@ class LedgerUiTests {
             compose.onNodeWithTag("theme-mode-light").performScrollTo().performClick()
             compose.onNodeWithTag("theme-color-blue").performScrollTo().assertIsSelected()
         } finally { runBlocking { store.setTheme(originalMode);store.setThemeColor(originalColor) } }
+    }
+
+    @Test fun textRecordCanReturnToBothDraftsWithoutSaving() {
+        awaitNavigation()
+        compose.onNodeWithTag("primary-add", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("金额（元）").performTextInput("8.50")
+        compose.onNodeWithText("文本记账").performClick()
+        val raw = "2026-11-04 午餐 12.50 元"
+        compose.onNodeWithText("粘贴或输入消费记录").performTextInput(raw)
+        compose.onNodeWithText("提取并核对账目").performClick()
+        compose.onNodeWithText("核对账目").assertIsDisplayed()
+        compose.onNodeWithText("金额（元）").assertTextContains("12.50")
+        compose.onNodeWithContentDescription("返回记账").performClick()
+        compose.onNodeWithText("粘贴或输入消费记录").assertTextContains(raw)
+        compose.onNodeWithText("手动记账").performClick()
+        compose.onNodeWithText("金额（元）").assertTextContains("8.50")
+    }
+
+    @Test fun incomeCompositionOpensOnlySelectedMonthAndCategory() {
+        awaitNavigation()
+        val app = ApplicationProvider.getApplicationContext<LedgerApp>()
+        val date = java.time.LocalDate.now()
+        val id = java.util.UUID.randomUUID().toString()
+        val records = listOf(
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$id-in", "income", 1200, date.toEpochDay(), "work", "$id-in"
+            ),
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$id-out", "expense", 500, date.toEpochDay(), "food", "$id-out"
+            ),
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$id-old", "income", 900, date.minusMonths(1).toEpochDay(), "work", "$id-old"
+            )
+        )
+        try {
+            runBlocking { records.forEach { app.repository.saveEntry(it) } }
+            compose.onNodeWithTag("nav-STATISTICS").performClick()
+            compose.onNodeWithText("支出构成").assertExists()
+            compose.onNodeWithContentDescription("筛选").assertDoesNotExist()
+            compose.onNodeWithText("收入").performClick()
+            compose.onNodeWithText("收入构成").assertExists()
+            compose.onNodeWithText("兼职").performScrollTo().performClick()
+            compose.onNodeWithText("查看兼职明细").performScrollTo().performClick()
+            compose.onNodeWithTag("bill-details-list").performScrollToNode(hasText("$id-in"))
+            compose.onNodeWithText("$id-out").assertDoesNotExist()
+            compose.onNodeWithText("$id-old").assertDoesNotExist()
+            compose.onNodeWithTag("settings-back").performClick()
+            compose.onNodeWithText("收入").assertIsSelected()
+        } finally {
+            runBlocking { records.forEach { app.repository.dao.deleteTransaction(it.id) } }
+        }
+    }
+
+    @Test fun trendDetailsAllowEditsAndReturnToTrend() {
+        awaitNavigation()
+        val app = ApplicationProvider.getApplicationContext<LedgerApp>()
+        val id = java.util.UUID.randomUUID().toString()
+        val note = "趋势明细测试-$id"
+        runBlocking {
+            app.repository.saveEntry(cn.edu.buaa.ledger.data.TransactionEntity(
+                id, "expense", 1275, java.time.LocalDate.now().toEpochDay(), "food", note
+            ))
+        }
+        try {
+            compose.onNodeWithTag("nav-STATISTICS").performClick()
+            compose.onNodeWithText("趋势").performClick()
+            compose.onNodeWithText("查看明细").performClick()
+            compose.onNodeWithTag("bill-details-list").assertIsDisplayed()
+            compose.onNodeWithText("月度预算").assertDoesNotExist()
+            compose.onNodeWithTag("bill-details-list").performScrollToNode(hasText(note))
+            compose.onNodeWithText(note).performSemanticsAction(SemanticsActions.OnClick) { it() }
+            compose.onNodeWithText("金额（元）").performTextReplacement("8.50")
+            compose.onNodeWithText("保存账目").performClick()
+            compose.onNodeWithTag("bill-details-list").assertIsDisplayed()
+            org.junit.Assert.assertEquals(850L, runBlocking { app.repository.dao.transaction(id)!!.amountCents })
+            compose.onNodeWithTag("settings-back").performClick()
+            compose.onNodeWithText("月度收支趋势").assertIsDisplayed()
+        } finally {
+            runBlocking { app.repository.dao.deleteTransaction(id) }
+        }
+    }
+
+    @Test fun monthPickerAndReviewNavigation() {
+        awaitNavigation()
+        val month = java.time.YearMonth.now()
+        compose.onNodeWithText("${month.year} 年 ${month.monthValue} 月").performClick()
+        compose.onNodeWithText("选择月份").assertIsDisplayed()
+        compose.onNodeWithText("1月").assertExists()
+        compose.onNodeWithText("12月").assertExists()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithTag("nav-STATISTICS").performClick()
+        compose.onNodeWithText("回顾").performClick()
+        compose.onNodeWithText("月度回顾").performClick()
+        compose.onNodeWithText("选择月份").performClick()
+        compose.onNodeWithText("1月").performClick()
+        compose.onNodeWithText("确定").performClick()
+        compose.onNodeWithText("重新选择").assertIsDisplayed()
+        compose.onNodeWithText("开始月度回顾").performClick()
+        compose.onNodeWithText("保存回顾").assertIsDisplayed()
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.onNodeWithText("${month.year} 年 1 月").assertIsDisplayed()
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.onNodeWithText("年度回顾").performClick()
+        compose.onNodeWithText("选择年份").performClick()
+        compose.onNodeWithText("${month.year - 1} 年").performClick()
+        compose.onNodeWithText("开始年度回顾").performClick()
+        compose.onNodeWithText("暂未开放").assertIsDisplayed()
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.onNodeWithText("${month.year - 1} 年").assertIsDisplayed()
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.onNodeWithText("回顾").assertIsSelected()
+        compose.onNodeWithText("趋势").performClick()
+        compose.onNodeWithText("月度收支趋势").assertIsDisplayed()
+    }
+
+    @Test fun homeShowsFiveRecentBillsAndDetailsKeepFilters() {
+        awaitNavigation()
+        val app = ApplicationProvider.getApplicationContext<LedgerApp>()
+        val prefix = java.util.UUID.randomUUID().toString()
+        val date = java.time.LocalDate.now().toEpochDay()
+        val records = (1..6).map { index ->
+            cn.edu.buaa.ledger.data.TransactionEntity(
+                "$prefix-$index", "income", index * 100L, date, "work", "$prefix-$index",
+                transactionTime = "23:59", transactionZone = "Asia/Shanghai",
+                createdAt = System.currentTimeMillis() + index
+            )
+        }
+        try {
+            runBlocking { records.forEach { app.repository.saveEntry(it) } }
+            compose.onNodeWithContentDescription("筛选").performClick()
+            compose.onNodeWithText("按日").assertDoesNotExist()
+            compose.onNode(hasText("收入") and isSelectable()).performClick()
+            compose.onNode(hasText("兼职") and isSelectable()).performClick()
+            compose.onNodeWithText("应用").performClick()
+            compose.onNodeWithTag("bills-list").performScrollToNode(hasText("查看全部账单"))
+            compose.onNodeWithText("$prefix-1").assertDoesNotExist()
+            compose.onNodeWithText("查看全部账单").performClick()
+            compose.onNodeWithTag("bill-details-list").assertExists()
+            compose.onNodeWithText("按日").assertExists()
+            compose.onNodeWithTag("bill-details-list").performScrollToNode(hasText("$prefix-1"))
+            compose.onNodeWithText("$prefix-1").assertExists()
+            compose.onNodeWithTag("settings-back").performClick()
+            compose.onNodeWithTag("bills-list").performScrollToNode(hasText("回到本月"))
+            compose.onNodeWithText("回到本月").performClick()
+            compose.onNodeWithContentDescription("筛选").assertExists()
+        } finally {
+            runBlocking { records.forEach { app.repository.dao.deleteTransaction(it.id) } }
+        }
     }
 
     @Test fun recordEditBudgetAndScreens() {
