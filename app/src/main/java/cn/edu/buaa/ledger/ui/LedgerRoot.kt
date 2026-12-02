@@ -468,7 +468,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("${selectedReviewYear?.let(YearMonth::parse)?.year ?: today.year} 年",
                             style = MaterialTheme.typography.titleLarge)
-                        EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.DateRange)
+                        EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.Assessment)
                     }
                     page == MONTH_REVIEW_CONTENT -> {
                         val month = selectedReviewMonth?.let(YearMonth::parse) ?: YearMonth.from(today)
@@ -529,11 +529,16 @@ private fun RecordPage(
     val recognizing by recognition.busy.collectAsStateWithLifecycle()
     val drafts = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = mode) {
-            listOf("手动记账", "文本记账", "图片记账").forEachIndexed { index, label ->
-                Tab(mode == index, { mode = index }, enabled = !busy && !recognizing, text = { Text(label) })
-            }
-        }
+        LedgerModeTabs(
+            selectedIndex = mode,
+            options = listOf(
+                "手动记账" to Icons.Outlined.Edit,
+                "文本记账" to Icons.Outlined.Notes,
+                "图片记账" to Icons.Outlined.Image
+            ),
+            onSelect = { mode = it },
+            enabled = !busy && !recognizing
+        )
         Box(Modifier.weight(1f)) {
             if (mode == 2) {
                 ImageEntry(recognition, defaultDate, busy, onSave, onClose)

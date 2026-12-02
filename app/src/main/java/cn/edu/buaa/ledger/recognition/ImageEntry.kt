@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.edu.buaa.ledger.data.TransactionEntity
 import cn.edu.buaa.ledger.ui.EntryEditor
-import cn.edu.buaa.ledger.ui.components.FieldError
+import cn.edu.buaa.ledger.ui.components.RecognitionNotice
 import java.time.LocalDate
 
 @Composable
@@ -71,7 +71,7 @@ fun ImageEntry(
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("正在离线识别…")
             }
-            state.message?.let { FieldError(it) }
+            state.message?.let { RecognitionNotice(it) }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
@@ -80,7 +80,7 @@ fun ImageEntry(
                 TextButton({ confirmReplacement = true }, enabled = !saving && !recognizing) { Text("重新选图") }
             }
             if (recognizing) LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.message?.let { FieldError(it) }
+            state.message?.let { RecognitionNotice(it) }
             Box(Modifier.weight(1f)) {
                 key(draft.id) {
                     EntryEditor(null, defaultDate, saving || recognizing, onSave, onClose, {}, draft = draft,

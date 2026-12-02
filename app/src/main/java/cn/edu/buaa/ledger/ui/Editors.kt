@@ -97,13 +97,10 @@ import java.util.UUID
             }
         }, fullPage = page) {
         if (draft != null) {
-            Panel(Modifier.fillMaxWidth()) {
-                Text("请核对账单", style = MaterialTheme.typography.titleMedium)
-                if (draft.prompts.isNotEmpty()) {
-                    Text("您选择的图片无法准确识别，请裁剪或重选",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            RecognitionNotice(
+                "请核对账单",
+                detail = "您选择的图片无法准确识别，请裁剪或重选".takeIf { draft.prompts.isNotEmpty() }
+            )
         }
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("expense" to "支出","income" to "收入").forEach { (value,label) ->
