@@ -16,7 +16,10 @@ class LedgerUiTests {
     @get:Rule val compose=createAndroidComposeRule<MainActivity>()
 
     private fun awaitNavigation() {
-        compose.waitUntil(30000) {compose.onAllNodesWithTag("nav-BILLS").fetchSemanticsNodes().isNotEmpty()}
+        compose.waitUntil(30000) {
+            compose.onAllNodesWithTag("nav-BILLS")
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
         compose.waitUntil(30000) {compose.onAllNodesWithText("正在加载…").fetchSemanticsNodes().isEmpty()}
     }
 
@@ -445,7 +448,7 @@ class LedgerUiTests {
         compose.onNodeWithTag("nav-STATISTICS").performClick()
         compose.onNodeWithText("支出构成").assertExists()
         compose.onNodeWithTag("nav-PLANS").performClick()
-        compose.onNodeWithText("待缴计划",substring=true).assertExists()
+        compose.onNodeWithText("待缴计划 ·",substring=true).assertExists()
         compose.onNodeWithTag("nav-BILLS").performClick()
         compose.onNodeWithTag("bills-list").performScrollToNode(hasText(note))
         compose.onNodeWithText(note).performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }

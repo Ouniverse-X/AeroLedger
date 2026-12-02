@@ -3,6 +3,7 @@ package cn.edu.buaa.ledger
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import cn.edu.buaa.ledger.domain.FilterSpec
 import cn.edu.buaa.ledger.ui.MonthPicker
 import cn.edu.buaa.ledger.ui.EntryEditor
@@ -39,6 +40,7 @@ class EntryFlowUiTests {
         compose.onNodeWithText("金额（元）").performTextInput("12.50")
         compose.onNodeWithText("其他").performScrollTo().performClick()
         compose.onNodeWithText("具体分类（可选）").performScrollTo().performTextInput("社团活动")
+        closeSoftKeyboard()
         compose.onNodeWithText("日期 YYYY-MM-DD").performScrollTo().assertTextContains(LocalDate.now().toString())
         compose.onNodeWithText("添加具体时间（可选）").performScrollTo().performClick()
         compose.onNodeWithText("具体时间 HH:mm").performScrollTo().performTextReplacement("09:35")

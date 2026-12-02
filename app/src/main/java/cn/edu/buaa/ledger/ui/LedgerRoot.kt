@@ -383,7 +383,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     startupError!=null->Column(Modifier.padding(20.dp)){EmptyState("暂时无法打开账本",startupError!!,"重试",vm::load,Icons.Outlined.ErrorOutline)}
                     page=="外观"->AppearanceScreen(theme,themeColor,vm::changeTheme,vm::changeThemeColor)
                     page=="管理权限"->PermissionsScreen(::notifyPermission)
-                    page=="关于"->AboutScreen {settingsPage="数据与隐私"}
+                    page=="关于"->AboutScreen { settingsPage="数据与隐私" }
                     page=="数据与隐私"->DataPrivacyScreen()
                     page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { plan ->
                         vm.savePlan(plan) {
