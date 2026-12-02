@@ -84,6 +84,27 @@ class ReceiptUiTests {
         }
     }
 
+    @Test fun incompleteDraftShowsOneNoticeAndCanOpenOriginal() {
+        val uri = image(listOf("虚构测试账单", "实际支付 ￥16.00"))
+        Intents.init()
+        try {
+            choose(uri)
+            val prompt = "您选择的图片无法准确识别，请裁剪或重选"
+            compose.waitUntil(30000) { compose.onAllNodesWithText(prompt).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("请核对账单").assertIsDisplayed()
+            compose.onAllNodesWithText(prompt).assertCountEquals(1)
+            compose.onNodeWithText("查看原图").performClick()
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithContentDescription("本次导入的账单原图").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("重置缩放").assertDoesNotExist()
+            compose.onNodeWithText("关闭原图").assertIsDisplayed()
+        } finally {
+            Intents.release()
+            app.contentResolver.delete(uri, null, null)
+        }
+    }
+
     @Test fun multipleOrdersAskForCropOrReselection() {
         val uri = image(listOf("订单 A", "实际支付 ￥12.50", "支付时间 2026-11-12",
             "订单 B", "实际支付 ￥20.00", "支付时间 2026-11-13"))

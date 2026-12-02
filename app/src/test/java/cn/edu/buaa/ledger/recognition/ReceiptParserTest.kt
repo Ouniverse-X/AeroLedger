@@ -19,6 +19,13 @@ class ReceiptParserTest {
         assertEquals("food", draft.category)
     }
 
+    @Test fun receivedAmountIsPreferredForIncomingTransfers() {
+        val draft = parse("收款成功", "实付 ￥60.00", "收款金额 ￥58.00", "交易时间 2026-11-12 18:10")
+        assertEquals("income", draft.type)
+        assertEquals("58.00", draft.amount)
+        assertEquals("18:10", draft.transactionTime)
+    }
+
     @Test fun missingAndConflictingDatesStayEmpty() {
         assertEquals("", parse("实付 12.50").date)
         assertEquals("", parse("实付 12.50", "2026-11-11", "2026-11-12").date)

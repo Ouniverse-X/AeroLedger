@@ -62,8 +62,9 @@ fun ImageEntry(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Outlined.Image, null, Modifier.size(32.dp))
-                    Text("从相册选图")
+                    val accent = MaterialTheme.colorScheme.primary
+                    Icon(Icons.Outlined.Image, null, Modifier.size(32.dp), tint = accent)
+                    Text("从相册选图", color = accent)
                 }
             }
             if (recognizing) {
