@@ -72,18 +72,29 @@ class LedgerUiTests {
             compose.onNodeWithText("计划详情").assertIsDisplayed()
             compose.onNodeWithTag("nav-PLANS").assertDoesNotExist()
             compose.onNodeWithText("待缴").assertDoesNotExist()
+            compose.onNodeWithText("金额（元）").performScrollTo().performTextReplacement("15.25")
+            androidx.test.espresso.Espresso.closeSoftKeyboard()
+            compose.onNodeWithText("保存计划").performScrollTo().performTouchInput { click() }
+            compose.waitUntil(10000) {
+                runBlocking { app.repository.dao.plan(saved.id)?.amountCents == 1525L }
+            }
+            val updated = runBlocking { app.repository.dao.plan(saved.id)!! }
+            org.junit.Assert.assertEquals(saved.dueAt, updated.dueAt)
+            org.junit.Assert.assertEquals(saved.scheduledReminderAt, updated.scheduledReminderAt)
+            openPlanMenu()
+            compose.onNodeWithText("查看计划详情").performClick()
             toggle.performScrollTo().performClick()
             compose.onNodeWithText("已关闭").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("缴费计划已保存").assertDoesNotExist()
             org.junit.Assert.assertFalse(runBlocking { app.repository.dao.plan(saved.id)!!.reminderEnabled })
-            compose.onNodeWithText("完成计划").performClick()
+            compose.onNodeWithText("完成计划").performScrollTo().performTouchInput { click() }
             compose.onNodeWithText("确认已经缴费？").assertIsDisplayed()
             compose.onNode(hasText("完成计划") and hasAnyAncestor(isDialog())).performClick()
             compose.onNodeWithText("展开").performScrollTo().performClick()
             openPlanMenu()
             compose.onNodeWithText("查看计划详情").performClick()
             compose.onNodeWithText("已缴").assertDoesNotExist()
-            compose.onNodeWithText("恢复计划").performClick()
+            compose.onNodeWithText("恢复计划").performScrollTo().performClick()
             compose.onNode(hasText("恢复计划") and hasAnyAncestor(isDialog())).performClick()
             openPlanMenu()
             compose.onNodeWithText("删除计划").performClick()

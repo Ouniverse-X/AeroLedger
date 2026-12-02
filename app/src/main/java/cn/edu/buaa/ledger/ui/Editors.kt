@@ -27,16 +27,17 @@ import cn.edu.buaa.ledger.ui.components.*
 import java.time.*
 import java.util.UUID
 
-@Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String,onAction:()->Unit,
-    actions: (@Composable (() -> Unit) -> Unit)? = null, content:@Composable ColumnScope.()->Unit) {
+@Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String?,onAction:()->Unit,
+    content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(horizontal=20.dp)) {
         if (title.isNotBlank()) Text(title,style=MaterialTheme.typography.headlineSmall)
         if(subtitle.isNotBlank()) { Spacer(Modifier.height(5.dp));Subtitle(subtitle) }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
-        Spacer(Modifier.height(12.dp))
-        if (actions == null) PrimaryButton(action,busy=busy,onClick=onAction)
-        else actions(onAction)
+        if (action != null) {
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton(action,busy=busy,onClick=onAction)
+        }
         Spacer(Modifier.height(18.dp))
     }
 }
@@ -198,37 +199,33 @@ fun PaymentEditor(
         }
     }
 
+    val savePlan: () -> Unit = {
+        try {
+            require(name.isNotBlank()) { "请填写缴费计划名称" }
+            val cents = LedgerRules.parseMoney(amount)
+            val due = parsePlanDate(dueDate, "到期日期")
+            val reminderDay = if (enabled) parsePlanDate(reminderDate, "提醒日期")
+                else runCatching { parsePlanDate(reminderDate, "提醒日期") }.getOrDefault(due)
+            val time = runCatching { LocalTime.parse(reminderTime) }.getOrNull()
+            require(!enabled || time != null) { "请填写有效的提醒时间（HH:mm）" }
+            val reminderAt = if (initialReminder != null && initialReminder.toLocalDate() == reminderDay && initialTime == time) {
+                initialReminder.toInstant().toEpochMilli()
+            } else reminderDay.atTime(time ?: defaultTime).atZone(zone).toInstant().toEpochMilli()
+            val dueAt = plan?.dueAt?.takeIf { due == initialDue }
+                ?: due.atStartOfDay(zone).toInstant().toEpochMilli()
+            val existing = plan ?: PaymentPlan(name = name, amountCents = cents, dueAt = dueAt, zoneId = zone.id)
+            onSave(existing.copy(name = name, amountCents = cents, dueAt = dueAt,
+                reminderEnabled = enabled, reminderAt = reminderAt))
+        } catch (failure: IllegalArgumentException) {
+            error = failure.message
+        }
+    }
     EditorFrame(
         title = "",
         subtitle = "",
         busy = busy,
-        action = if (plan == null) "添加计划" else "保存计划",
-        actions = if (plan != null) {
-            { save ->
-                PaymentPlanActions(plan, busy, save) { confirmation = it }
-            }
-        } else null,
-        onAction = {
-            try {
-                require(name.isNotBlank()) { "请填写缴费计划名称" }
-                val cents = LedgerRules.parseMoney(amount)
-                val due = parsePlanDate(dueDate, "到期日期")
-                val reminderDay = if (enabled) parsePlanDate(reminderDate, "提醒日期")
-                    else runCatching { parsePlanDate(reminderDate, "提醒日期") }.getOrDefault(due)
-                val time = runCatching { LocalTime.parse(reminderTime) }.getOrNull()
-                require(!enabled || time != null) { "请填写有效的提醒时间（HH:mm）" }
-                val reminderAt = if (initialReminder != null && initialReminder.toLocalDate() == reminderDay && initialTime == time) {
-                    initialReminder.toInstant().toEpochMilli()
-                } else reminderDay.atTime(time ?: defaultTime).atZone(zone).toInstant().toEpochMilli()
-                val dueAt = if (plan != null && due == initialDue) plan.dueAt
-                    else due.atStartOfDay(zone).toInstant().toEpochMilli()
-                val existing = plan ?: PaymentPlan(name = name, amountCents = cents, dueAt = dueAt, zoneId = zone.id)
-                onSave(existing.copy(name = name, amountCents = cents, dueAt = dueAt,
-                    reminderEnabled = enabled, reminderAt = reminderAt))
-            } catch (failure: IllegalArgumentException) {
-                error = failure.message
-            }
-        }
+        action = if (plan == null) "添加计划" else null,
+        onAction = savePlan
     ) {
         OutlinedTextField(
             name, { name = it.take(40); error = null }, Modifier.fillMaxWidth(),
@@ -270,6 +267,9 @@ fun PaymentEditor(
         }
         if (plan?.status == "paid") TextButton(onRecord, enabled = !busy) { Text("另记一笔") }
         FieldError(error)
+        if (plan != null) {
+            PaymentPlanActions(plan, busy, savePlan) { confirmation = it }
+        }
     }
 }
 
@@ -284,19 +284,17 @@ private fun PaymentPlanActions(
     )
     val shape = RoundedCornerShape(14.dp)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onSave, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy,
-                shape = shape, colors = primaryColors) { Text("保存计划") }
-            OutlinedButton({ onAction(stateAction) }, Modifier.weight(1f).heightIn(min = 48.dp),
-                enabled = !busy, shape = shape, colors = secondaryColors) { Text(stateAction.label) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (plan.status == "cancelled") Spacer(Modifier.weight(1f))
-            else OutlinedButton({ onAction(PlanAction.CANCEL) }, Modifier.weight(1f).heightIn(min = 48.dp),
+        val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Button(onSave, button, enabled = !busy,
+            shape = shape, colors = primaryColors) { Text("保存计划") }
+        OutlinedButton({ onAction(stateAction) }, button,
+            enabled = !busy, shape = shape, colors = secondaryColors) { Text(stateAction.label) }
+        if (plan.status != "cancelled") {
+            OutlinedButton({ onAction(PlanAction.CANCEL) }, button,
                 enabled = !busy, shape = shape, colors = secondaryColors) { Text(PlanAction.CANCEL.label) }
-            Button({ onAction(PlanAction.DELETE) }, Modifier.weight(1f).heightIn(min = 48.dp),
-                enabled = !busy, shape = shape, colors = primaryColors) { Text(PlanAction.DELETE.label) }
         }
+        Button({ onAction(PlanAction.DELETE) }, button,
+            enabled = !busy, shape = shape, colors = primaryColors) { Text(PlanAction.DELETE.label) }
     }
 }
 
