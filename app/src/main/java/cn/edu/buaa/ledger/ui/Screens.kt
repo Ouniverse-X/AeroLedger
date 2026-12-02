@@ -25,7 +25,7 @@ import cn.edu.buaa.ledger.ui.theme.LocalThemeColor
 import java.time.*
 import java.time.format.DateTimeFormatter
 
-@Composable fun MonthPicker(filter: FilterSpec, change: (FilterSpec) -> Unit, latestDate: LocalDate? = null) {
+@Composable fun MonthPicker(filter: FilterSpec, change: (FilterSpec) -> Unit, latestDate: LocalDate? = null, showDay: Boolean = false) {
     val context=LocalContext.current
     Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -37,7 +37,12 @@ import java.time.format.DateTimeFormatter
                     .apply { setTitle("选择月份（忽略日）"); datePicker.minDate=LocalDate.of(1900,1,1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(); datePicker.maxDate=(latestDate ?: LocalDate.of(2100,12,31)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.show()
             },modifier=Modifier.weight(1f)) {
                 Icon(Icons.Outlined.CalendarMonth,null,Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                Text("${filter.month.year} 年 ${filter.month.monthValue} 月",style=MaterialTheme.typography.titleMedium)
+                val day = filter.day?.takeIf { showDay }
+                Text(
+                    if (day == null) "${filter.month.year} 年 ${filter.month.monthValue} 月"
+                    else "${day.year} 年 ${day.monthValue} 月 ${day.dayOfMonth} 日",
+                    style = MaterialTheme.typography.titleMedium
+                )
                 Icon(Icons.Outlined.ExpandMore,null,Modifier.size(18.dp))
             }
             IconButton({change(filter.copy(month=filter.month.plusMonths(1),day=null))}, enabled=filter.month < (latestDate?.let(YearMonth::from) ?: YearMonth.of(2100,12))) { Icon(Icons.Outlined.ChevronRight,"下个月") }
@@ -88,7 +93,6 @@ private fun FilterButton(filter: FilterSpec, today: LocalDate, onClick: () -> Un
 private fun LedgerFilterDialog(
     applied: FilterSpec,
     today: LocalDate,
-    trend: Boolean,
     onDismiss: () -> Unit,
     onApply: (FilterSpec) -> Unit
 ) {
@@ -110,23 +114,21 @@ private fun LedgerFilterDialog(
         title = { Text("筛选") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (trend) "结束月份" else "日期", style = MaterialTheme.typography.titleSmall)
+                Text("日期", style = MaterialTheme.typography.titleSmall)
                 MonthPicker(draft, ::update, today)
-                if (!trend) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LedgerChip(day == null, { day = null }, label = { Text("整月") })
-                        LedgerChip(day != null, {
-                            val selected = draft.day ?: draft.month.atDay(1)
-                            DatePickerDialog(context, { _, y, m, d ->
-                                val date = LocalDate.of(y, m + 1, d)
-                                update(draft.copy(month = YearMonth.from(date), day = date))
-                            }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
-                                val zone = ZoneId.systemDefault()
-                                datePicker.minDate = LocalDate.of(1900, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-                                datePicker.maxDate = today.atStartOfDay(zone).toInstant().toEpochMilli()
-                            }.show()
-                        }, label = { Text(draft.day?.toString() ?: "按日") })
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LedgerChip(day == null, { day = null }, label = { Text("整月") })
+                    LedgerChip(day != null, {
+                        val selected = draft.day ?: draft.month.atDay(1)
+                        DatePickerDialog(context, { _, y, m, d ->
+                            val date = LocalDate.of(y, m + 1, d)
+                            update(draft.copy(month = YearMonth.from(date), day = date))
+                        }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
+                            val zone = ZoneId.systemDefault()
+                            datePicker.minDate = LocalDate.of(1900, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+                            datePicker.maxDate = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                        }.show()
+                    }, label = { Text(draft.day?.toString() ?: "按日") })
                 }
                 Text("收支类型", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -178,7 +180,7 @@ private fun FilterSpec.scopeLabel(): String = listOfNotNull(
         mutableIntStateOf(50)
     }
     var showFilter by rememberSaveable { mutableStateOf(false) }
-    if (showFilter) LedgerFilterDialog(filter, today, false, { showFilter = false }) {
+    if (showFilter) LedgerFilterDialog(filter, today, { showFilter = false }) {
         change(it)
         showFilter = false
     }
@@ -253,18 +255,38 @@ fun StatisticsScreen(
     val today = rememberDeviceDate()
     var trend by rememberSaveable { mutableStateOf(false) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
-    if (showFilter) LedgerFilterDialog(filter, today, trend, { showFilter = false }) {
+    var showRange by rememberSaveable { mutableStateOf(false) }
+    var selectedStart by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedEnd by rememberSaveable { mutableStateOf<String?>(null) }
+    var trendType by rememberSaveable { mutableStateOf<String?>(null) }
+    val currentMonth = YearMonth.from(today)
+    val end = selectedEnd?.let(YearMonth::parse)?.coerceAtMost(currentMonth) ?: currentMonth
+    val start = (selectedStart?.let(YearMonth::parse) ?: currentMonth.withMonth(1)).coerceAtMost(end)
+    if (showFilter) LedgerFilterDialog(filter, today, { showFilter = false }) {
         change(it)
         showFilter = false
+    }
+    if (showRange) TrendRangeDialog(start, end, today, { showRange = false }) { first, last ->
+        selectedStart = first?.toString()
+        selectedEnd = last?.toString()
+        showRange = false
     }
     LazyColumn(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { MonthPicker(filter, change, today) }
-                FilterButton(filter.copy(day = filter.day.takeUnless { trend }), today) { showFilter = true }
+            if (trend) {
+                OutlinedButton({ showRange = true }, Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("$start 至 $end")
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { MonthPicker(filter, change, today, showDay = true) }
+                    FilterButton(filter, today) { showFilter = true }
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -275,7 +297,18 @@ fun StatisticsScreen(
             }
         }
         if (trend) {
-            item { MonthlyTrend(data, filter) { month -> onDetails(filter.copy(month = month, day = null)) } }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(null to "全部收支", "income" to "收入", "expense" to "支出").forEach { (type, label) ->
+                        LedgerChip(trendType == type, { trendType = type }, label = { Text(label) })
+                    }
+                }
+            }
+            item {
+                MonthlyTrend(data.entries, start, end, trendType) { month ->
+                    onDetails(FilterSpec(month, type = trendType))
+                }
+            }
         } else {
             val scope = filter.scopeLabel()
             if (scope.isNotEmpty()) item { Subtitle(scope) }
@@ -286,6 +319,48 @@ fun StatisticsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun TrendRangeDialog(
+    start: YearMonth,
+    end: YearMonth,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+    onApply: (YearMonth?, YearMonth?) -> Unit
+) {
+    var first by rememberSaveable { mutableStateOf(start.toString()) }
+    var last by rememberSaveable { mutableStateOf(end.toString()) }
+    var useDefault by rememberSaveable { mutableStateOf(false) }
+    val firstMonth = YearMonth.parse(first)
+    val lastMonth = YearMonth.parse(last)
+    val valid = firstMonth <= lastMonth
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("月份区间") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("开始月份", style = MaterialTheme.typography.titleSmall)
+                MonthPicker(FilterSpec(firstMonth), { first = it.month.toString(); useDefault = false }, today)
+                Text("结束月份", style = MaterialTheme.typography.titleSmall)
+                MonthPicker(FilterSpec(lastMonth), { last = it.month.toString(); useDefault = false }, today)
+                if (!valid) FieldError("开始月份须早于或等于结束月份")
+            }
+        },
+        dismissButton = {
+            TextButton({
+                val current = YearMonth.from(today)
+                first = current.withMonth(1).toString()
+                last = current.toString()
+                useDefault = true
+            }) { Text("重置") }
+        },
+        confirmButton = {
+            TextButton({
+                if (useDefault) onApply(null, null) else onApply(firstMonth, lastMonth)
+            }, enabled = valid) { Text("应用") }
+        }
+    )
 }
 
 enum class PlanAction(val label: String, val question: String, val status: String?) {

@@ -4,6 +4,10 @@ import android.graphics.Paint
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +26,8 @@ import androidx.compose.ui.unit.*
 import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.*
 import java.time.YearMonth
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.*
 
@@ -94,64 +100,135 @@ import kotlin.math.*
     }
 }
 
-@Composable fun MonthlyTrend(data: LedgerData, filter: FilterSpec, onDetails: (YearMonth) -> Unit) {
-    val months=(5 downTo 0).map { filter.month.minusMonths(it.toLong()) }
-    val values=months.map { m -> data.entries.filter { e ->
-        YearMonth.from(java.time.LocalDate.ofEpochDay(e.dateEpochDay))==m &&
-            (filter.type==null||filter.type==e.type) && (filter.category==null||filter.category==e.categoryCode)
-    }.totals() }
-    var selected by rememberSaveable(filter.month.toString(),filter.category,filter.type) { mutableIntStateOf(5) }
-    val ink=MaterialTheme.colorScheme.onSurfaceVariant
-    val grid=MaterialTheme.colorScheme.outlineVariant
-    val expense=MaterialTheme.colorScheme.primary
-    val income=MaterialTheme.colorScheme.secondary
-    val highlight=MaterialTheme.colorScheme.primaryContainer.copy(alpha=.5f)
-    val maxValue=values.maxOfOrNull { maxOf(it.income,it.expense) }?.coerceAtLeast(100L) ?: 100L
-    val magnitude=10.0.pow(floor(log10(maxValue.toDouble())))
-    val ceiling=ceil(maxValue/magnitude)*magnitude
+@Composable
+fun MonthlyTrend(
+    entries: List<TransactionEntity>,
+    start: YearMonth,
+    end: YearMonth,
+    type: String?,
+    onDetails: (YearMonth) -> Unit
+) {
+    val months = remember(start, end) {
+        List(ChronoUnit.MONTHS.between(start, end).toInt() + 1) { start.plusMonths(it.toLong()) }
+    }
+    val values = remember(entries, months) {
+        val byMonth = entries.groupBy { YearMonth.from(LocalDate.ofEpochDay(it.dateEpochDay)) }
+        months.map { byMonth[it].orEmpty().totals() }
+    }
+    fun value(totals: Totals) = if (type == "income") totals.income else totals.expense
+    val maxValue = remember(values, type) {
+        values.maxOf { if (type == null) maxOf(it.income, it.expense) else value(it) }.coerceAtLeast(100L)
+    }
+    val magnitude = 10.0.pow(floor(log10(maxValue.toDouble())))
+    val ceiling = ceil(maxValue / magnitude) * magnitude
+    var selected by rememberSaveable(start.toString(), end.toString()) { mutableIntStateOf(months.lastIndex) }
+    val scroll = key(start, end) {
+        rememberLazyListState(initialFirstVisibleItemIndex = (months.size - 5).coerceAtLeast(0))
+    }
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val expense = MaterialTheme.colorScheme.primary
+    val income = MaterialTheme.colorScheme.secondary
+    val highlight = MaterialTheme.colorScheme.primaryContainer
+    val line = if (type == "income") income else expense
     Panel {
-        Text("近 6 月收支",style=MaterialTheme.typography.titleLarge)
-        Subtitle("${months.first()} 至 ${months.last()} · ${filter.category?.let(::categoryName)?:"全部类别"} · ${when(filter.type){"expense"->"支出";"income"->"收入";else->"全部收支"}}")
-        Row(horizontalArrangement=Arrangement.spacedBy(18.dp)) {
-            ChartLegend("收入",income); ChartLegend("支出",expense)
+        Text("月度收支趋势", style = MaterialTheme.typography.titleLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (type != "expense") ChartLegend("收入", income)
+            if (type != "income") ChartLegend("支出", expense)
         }
-        Canvas(Modifier.fillMaxWidth().height(190.dp).semantics {
-            contentDescription="近六个月收支趋势。"+months.indices.joinToString { "${months[it]}收入${values[it].income.money()}元，支出${values[it].expense.money()}元" }
-        }.pointerInput(months,values) {
-            detectTapGestures { point -> selected=((point.x-44.dp.toPx())/((size.width-52.dp.toPx())/6)).toInt().coerceIn(0,5) }
-        }) {
-            val left=44.dp.toPx(); val bottom=size.height-28.dp.toPx(); val top=12.dp.toPx()
-            val height=bottom-top; val width=(size.width-left-8.dp.toPx())/6
-            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=ink.toArgb(); textSize=11.sp.toPx() }
-            for(i in 0..3) {
-                val y=bottom-height*i/3
-                drawLine(grid,Offset(left,y),Offset(size.width,y),strokeWidth=1.dp.toPx())
-                val yuan=ceiling*i/3/100
-                val label=when { yuan>=10000 -> "%.1f万".format(Locale.ROOT,yuan/10000); yuan>=1000 -> "%.1f千".format(Locale.ROOT,yuan/1000); yuan==floor(yuan)->yuan.toInt().toString(); else->"%.2f".format(Locale.ROOT,yuan) }
-                drawContext.canvas.nativeCanvas.drawText(label,0f,y+4.dp.toPx(),paint)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val axisWidth = 46.dp
+            val cellWidth = ((maxWidth - axisWidth) / months.size).coerceAtLeast(56.dp)
+            Row {
+                Canvas(Modifier.width(axisWidth).height(184.dp)) {
+                    val top = 12.dp.toPx()
+                    val bottom = size.height - 12.dp.toPx()
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ink.toArgb()
+                        textSize = 10.sp.toPx()
+                    }
+                    for (tick in 0..3) {
+                        val amount = ceiling * tick / 300
+                        val label = when {
+                            amount >= 10000 -> "%.1f万".format(Locale.ROOT, amount / 10000)
+                            amount >= 1000 -> "%.1f千".format(Locale.ROOT, amount / 1000)
+                            amount == floor(amount) -> amount.toLong().toString()
+                            else -> "%.2f".format(Locale.ROOT, amount)
+                        }
+                        val y = bottom - (bottom - top) * tick / 3
+                        drawContext.canvas.nativeCanvas.drawText(label, 0f, y + 3.dp.toPx(), paint)
+                    }
+                }
+                LazyRow(state = scroll, modifier = Modifier.weight(1f)) {
+                    itemsIndexed(months, key = { _, month -> month.toString() }) { index, month ->
+                        val totals = values[index]
+                        Column(
+                            Modifier.width(cellWidth).selectable(
+                                selected = index == selected,
+                                onClick = { selected = index },
+                                role = Role.Button
+                            ).semantics {
+                                contentDescription = when (type) {
+                                    "income" -> "$month 收入 ${totals.income.money()} 元"
+                                    "expense" -> "$month 支出 ${totals.expense.money()} 元"
+                                    else -> "$month 收入 ${totals.income.money()} 元，支出 ${totals.expense.money()} 元"
+                                }
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Canvas(Modifier.fillMaxWidth().height(184.dp)) {
+                                val top = 12.dp.toPx()
+                                val bottom = size.height - 12.dp.toPx()
+                                fun y(amount: Long) = bottom - (amount / ceiling * (bottom - top)).toFloat()
+                                if (index == selected) {
+                                    drawRect(highlight.copy(alpha = .45f), Offset(0f, top),
+                                        Size(size.width, bottom - top))
+                                }
+                                for (tick in 0..3) {
+                                    val level = bottom - (bottom - top) * tick / 3
+                                    drawLine(grid, Offset(0f, level), Offset(size.width, level))
+                                }
+                                val center = size.width / 2
+                                if (type == null) {
+                                    val width = size.width * .21f
+                                    val barTop = y(totals.income)
+                                    drawRect(income, Offset(center - width - 2.dp.toPx(), barTop), Size(width, bottom - barTop))
+                                    val expenseTop = y(totals.expense)
+                                    drawRect(expense, Offset(center + 2.dp.toPx(), expenseTop), Size(width, bottom - expenseTop))
+                                } else {
+                                    val point = Offset(center, y(value(totals)))
+                                    values.getOrNull(index - 1)?.let { previous ->
+                                        drawLine(line, Offset(0f, (point.y + y(value(previous))) / 2), point, 2.dp.toPx())
+                                    }
+                                    values.getOrNull(index + 1)?.let { next ->
+                                        drawLine(line, point, Offset(size.width, (point.y + y(value(next))) / 2), 2.dp.toPx())
+                                    }
+                                    drawCircle(line, (if (index == selected) 4 else 3).dp.toPx(), point)
+                                }
+                            }
+                            Text(month.toString().let { if (start.year != end.year) it.takeLast(5) else "${month.monthValue}月" },
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
-            for(i in 0..5) {
-                val x=left+i*width
-                if(selected==i) drawRoundRect(highlight,Offset(x+2.dp.toPx(),top),Size(width-4.dp.toPx(),height),CornerRadius(7.dp.toPx()))
-                val bar=width*.22f
-                val a=(values[i].income/ceiling*height).toFloat(); val b=(values[i].expense/ceiling*height).toFloat()
-                if(a>0) drawRoundRect(income,Offset(x+width*.22f,bottom-a),Size(bar,a),CornerRadius(3.dp.toPx()))
-                if(b>0) drawRoundRect(expense,Offset(x+width*.55f,bottom-b),Size(bar,b),CornerRadius(3.dp.toPx()))
-                paint.textAlign=Paint.Align.CENTER
-                drawContext.canvas.nativeCanvas.drawText("${months[i].monthValue}月",x+width/2,bottom+20.dp.toPx(),paint)
-                paint.textAlign=Paint.Align.LEFT
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("${months[selected].year} 年 ${months[selected].monthValue} 月",
+                style = MaterialTheme.typography.titleMedium)
+            TextButton({ onDetails(months[selected]) }) { Text("查看明细") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (type != "expense") Column(Modifier.weight(1f)) {
+                Subtitle("收入")
+                Money(values[selected].income, size = 20, color = income)
             }
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            Text("${months[selected].monthValue} 月",style=MaterialTheme.typography.titleMedium)
-            TextButton({onDetails(months[selected])}) { Text("查看明细") }
-        }
-        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) { Subtitle("收入"); Money(values[selected].income,size=20,color=income) }
-            Column(Modifier.weight(1f)) { Subtitle("支出"); Money(values[selected].expense,size=20) }
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-            months.indices.forEach { i -> TextButton({selected=i},contentPadding=PaddingValues(2.dp),modifier=Modifier.weight(1f)) { Text("${months[i].monthValue}月",fontSize=12.sp) } }
+            if (type != "income") Column(Modifier.weight(1f)) {
+                Subtitle("支出")
+                Money(values[selected].expense, size = 20, color = expense)
+            }
         }
     }
 }
