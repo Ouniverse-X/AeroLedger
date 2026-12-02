@@ -277,20 +277,36 @@ private fun PaymentCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     Panel(Modifier.testTag("payment-plan-${plan.id}")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(plan.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Box {
+        Box(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(horizontal = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    plan.name,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold
+                    )
+                )
+                Money(plan.amountCents, size = 28)
+                Subtitle(if (plan.status == "pending") "${plan.dueDate} 到期" else plan.dueDate.toString())
+            }
+            Box(Modifier.align(Alignment.TopEnd)) {
                 IconButton({ menu = true }, enabled = !busy) {
-                    Icon(Icons.Outlined.MoreVert, "计划选项")
+                    Icon(Icons.Outlined.MoreVert, "计划选项", tint = MaterialTheme.colorScheme.primary)
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("查看计划详情") }, onClick = { menu = false; onDetails() })
-                    DropdownMenuItem(text = { Text("删除计划") }, onClick = { menu = false; onConfirm(PlanAction.DELETE) })
+                val colors = MaterialTheme.colorScheme
+                MaterialTheme(colorScheme = colors.copy(surface = Color.White, surfaceTint = Color.Transparent)) {
+                    val itemColors = MenuDefaults.itemColors(textColor = colors.primary)
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("查看计划详情") }, colors = itemColors,
+                            onClick = { menu = false; onDetails() })
+                        DropdownMenuItem(text = { Text("删除计划") }, colors = itemColors,
+                            onClick = { menu = false; onConfirm(PlanAction.DELETE) })
+                    }
                 }
             }
         }
-        Money(plan.amountCents, Modifier.fillMaxWidth(), size = 28)
-        Subtitle("${plan.dueDate} 到期")
         if (plan.status == "pending") {
             PrimaryButton("完成计划", enabled = !busy) { onConfirm(PlanAction.COMPLETE) }
         }

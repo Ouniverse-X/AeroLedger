@@ -28,15 +28,15 @@ import java.time.*
 import java.util.UUID
 
 @Composable fun EditorFrame(title: String,subtitle: String,busy: Boolean,action: String,onAction:()->Unit,
-    footer: (@Composable () -> Unit)? = null, content:@Composable ColumnScope.()->Unit) {
+    actions: (@Composable (() -> Unit) -> Unit)? = null, content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(horizontal=20.dp)) {
         if (title.isNotBlank()) Text(title,style=MaterialTheme.typography.headlineSmall)
         if(subtitle.isNotBlank()) { Spacer(Modifier.height(5.dp));Subtitle(subtitle) }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
         Spacer(Modifier.height(12.dp))
-        PrimaryButton(action,busy=busy,onClick=onAction)
-        footer?.invoke()
+        if (actions == null) PrimaryButton(action,busy=busy,onClick=onAction)
+        else actions(onAction)
         Spacer(Modifier.height(18.dp))
     }
 }
@@ -203,22 +203,9 @@ fun PaymentEditor(
         subtitle = "",
         busy = busy,
         action = if (plan == null) "添加计划" else "保存计划",
-        footer = if (plan != null) {
-            {
-                val stateAction = if (plan.status == "pending") PlanAction.COMPLETE else PlanAction.RESTORE
-                val actions = listOfNotNull(stateAction,
-                    PlanAction.CANCEL.takeUnless { plan.status == "cancelled" }, PlanAction.DELETE)
-                actions.forEach { action ->
-                    OutlinedButton(
-                        onClick = { confirmation = action },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        enabled = !busy,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color.White,
-                            contentColor = MaterialTheme.colorScheme.primary
-                        )
-                    ) { Text(action.label) }
-                }
+        actions = if (plan != null) {
+            { save ->
+                PaymentPlanActions(plan, busy, save) { confirmation = it }
             }
         } else null,
         onAction = {
@@ -283,6 +270,33 @@ fun PaymentEditor(
         }
         if (plan?.status == "paid") TextButton(onRecord, enabled = !busy) { Text("另记一笔") }
         FieldError(error)
+    }
+}
+
+@Composable
+private fun PaymentPlanActions(
+    plan: PaymentPlan, busy: Boolean, onSave: () -> Unit, onAction: (PlanAction) -> Unit
+) {
+    val stateAction = if (plan.status == "pending") PlanAction.COMPLETE else PlanAction.RESTORE
+    val primaryColors = ButtonDefaults.buttonColors(contentColor = Color.White)
+    val secondaryColors = ButtonDefaults.outlinedButtonColors(
+        containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary
+    )
+    val shape = RoundedCornerShape(14.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onSave, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy,
+                shape = shape, colors = primaryColors) { Text("保存计划") }
+            OutlinedButton({ onAction(stateAction) }, Modifier.weight(1f).heightIn(min = 48.dp),
+                enabled = !busy, shape = shape, colors = secondaryColors) { Text(stateAction.label) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (plan.status == "cancelled") Spacer(Modifier.weight(1f))
+            else OutlinedButton({ onAction(PlanAction.CANCEL) }, Modifier.weight(1f).heightIn(min = 48.dp),
+                enabled = !busy, shape = shape, colors = secondaryColors) { Text(PlanAction.CANCEL.label) }
+            Button({ onAction(PlanAction.DELETE) }, Modifier.weight(1f).heightIn(min = 48.dp),
+                enabled = !busy, shape = shape, colors = primaryColors) { Text(PlanAction.DELETE.label) }
+        }
     }
 }
 
