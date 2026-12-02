@@ -167,7 +167,7 @@ private fun FilterButton(filter: FilterSpec, today: LocalDate, onClick: () -> Un
         Icon(
             Icons.Outlined.FilterAlt,
             if (active) "筛选（已应用）" else "筛选",
-            tint = if (active) MaterialTheme.colorScheme.primary else LocalContentColor.current
+            tint = MaterialTheme.colorScheme.primary
         )
     }
 }
