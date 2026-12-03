@@ -327,28 +327,3 @@ private fun PlanDateField(label: String, value: String, fallback: LocalDate, onC
         }
     )
 }
-
-@Composable fun ReviewEditor(month:YearMonth,data:LedgerData,busy:Boolean,onSave:(ReviewEntity)->Unit,onDetails:(String?)->Unit) {
-    val entries=data.monthEntries(month);val budget=data.budget(month);val totals=entries.totals()
-    val signature=reviewSignature(entries,budget)
-    val saved=data.reviews.firstOrNull{it.month==month.toString()}
-    fun generate()=LedgerRules.review(month.toString(),LedgerRules.summarize(entries.map{it.toEntry()}),budget)
-    var body by rememberSaveable {mutableStateOf(saved?.body?:generate())}
-    var basis by rememberSaveable {mutableStateOf(saved?.statisticsSnapshot?:signature)}
-    var generatedAt by rememberSaveable {mutableLongStateOf(saved?.generatedAt?:System.currentTimeMillis())}
-    var confirm by remember {mutableStateOf(false)}
-    if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("按最新账目重新生成？")},text={Text("将替换当前草稿。")},
-        confirmButton={TextButton({body=generate();basis=signature;generatedAt=System.currentTimeMillis();confirm=false}){Text("重新生成")}},dismissButton={TextButton({confirm=false}){Text("保留编辑")}})
-    EditorFrame("","$month · 全月",busy,"保存回顾",{onSave(ReviewEntity(month.toString(),body,basis,generatedAt))}, fullPage = true) {
-        Panel {
-            SectionHeader("当前统计依据","查看明细"){onDetails(null)}
-            Text("${totals.count} 笔账目",style=MaterialTheme.typography.titleMedium)
-            Subtitle("收入 ¥${totals.income.money()} · 支出 ¥${totals.expense.money()}")
-            Subtitle(if(budget==0L)"尚未设置月度预算" else "预算 ¥${budget.money()} · 剩余额度 ¥${(budget-totals.expense).money()}")
-            entries.filter{it.type=="expense"}.groupBy{it.categoryCode}.forEach{(code,list)->TextButton({onDetails(code)},contentPadding=PaddingValues(0.dp)) {Text("${categoryName(code)} ¥${list.sumOf{it.amountCents}.money()}");Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp))}}
-        }
-        if(basis!=signature) FieldError("账目或预算已更新")
-        OutlinedTextField(body,{body=it.take(10000)},Modifier.fillMaxWidth(),label={Text("回顾")},minLines=12,shape=RoundedCornerShape(14.dp),supportingText={Text("${body.length}/10000")})
-        OutlinedButton({confirm=true},Modifier.fillMaxWidth(),enabled=!busy){Icon(Icons.Outlined.Refresh,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("按当前账目重新生成")}
-    }
-}

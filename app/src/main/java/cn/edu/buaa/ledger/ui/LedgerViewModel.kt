@@ -90,5 +90,4 @@ class LedgerViewModel(application: Application, private val saved: SavedStateHan
         done()
     }
     fun restoreReminders() { viewModelScope.launch { try { PaymentReminders.restore(app) } catch(e: Exception) { messages.emit("提醒恢复失败，请重新打开应用重试") } } }
-    fun saveReview(review: ReviewEntity, done: () -> Unit) = task { repository.dao.saveReview(review); messages.emit("回顾已保存"); done() }
 }

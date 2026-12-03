@@ -100,7 +100,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,onDark:(Boolean)->Unit) {
+@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,onSystemBars:(Boolean, Boolean)->Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val appearance by vm.appearanceSettings.collectAsStateWithLifecycle()
     val settings = appearance ?: return
@@ -179,7 +179,10 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val preview by vm.importPreview.collectAsStateWithLifecycle()
     val importOutcome by vm.importOutcome.collectAsStateWithLifecycle()
     val dark=theme=="dark"||theme=="system"&&isSystemInDarkTheme()
-    LaunchedEffect(dark) {onDark(dark)}
+    val showingReviewStory = settingsPage == MONTH_REVIEW_CONTENT || settingsPage == YEAR_REVIEW_CONTENT
+    LaunchedEffect(dark, showingReviewStory) {
+        onSystemBars(if (showingReviewStory) !dark else dark, !dark)
+    }
     var tab by rememberSaveable {mutableStateOf(Destination.BILLS)}
     var filter by remember { mutableStateOf(vm.billsFilter.copy(day = null)) }
     var statisticsFilter by remember { mutableStateOf(FilterSpec(vm.statisticsFilter.month)) }
@@ -309,27 +312,27 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     LedgerTheme(theme,themeColor) {
         Scaffold(containerColor=MaterialTheme.colorScheme.background,
             topBar={
-                Surface(color=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) {
-                    Box(Modifier.fillMaxWidth().statusBarsPadding().height(if(landscape)44.dp else 56.dp),contentAlignment=Alignment.Center) {
-                        if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) {
-                            val planPage = settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true
-                            val label = when {
-                                planPage -> "返回计划"
-                                settingsPage == TEXT_REVIEW_PAGE -> "返回记账"
-                                tab == Destination.SETTINGS && settingsPage !in listOf(RECORD_PAGE, TEXT_REVIEW_PAGE, BILL_DETAILS_PAGE) &&
-                                    settingsPage?.startsWith(EDIT_ENTRY_PREFIX) != true -> "返回设置"
-                                else -> "返回"
+                if (!showingReviewStory) {
+                    Surface(color=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) {
+                        Box(Modifier.fillMaxWidth().statusBarsPadding().height(if(landscape)44.dp else 56.dp),contentAlignment=Alignment.Center) {
+                            if(settingsPage != null) IconButton({backPage()},Modifier.align(Alignment.CenterStart).testTag(if(settingsPage=="外观")"appearance-back" else "settings-back")) {
+                                val planPage = settingsPage == ADD_PAYMENT_PLAN || settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true
+                                val label = when {
+                                    planPage -> "返回计划"
+                                    settingsPage == TEXT_REVIEW_PAGE -> "返回记账"
+                                    tab == Destination.SETTINGS && settingsPage !in listOf(RECORD_PAGE, TEXT_REVIEW_PAGE, BILL_DETAILS_PAGE) &&
+                                        settingsPage?.startsWith(EDIT_ENTRY_PREFIX) != true -> "返回设置"
+                                    else -> "返回"
+                                }
+                                Icon(Icons.Outlined.ArrowBack, label)
                             }
-                            Icon(Icons.Outlined.ArrowBack, label)
+                            val title = when {
+                                settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true -> "计划详情"
+                                settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true -> "编辑账目"
+                                else -> settingsPage ?: tab.title
+                            }
+                            Text(title,style=MaterialTheme.typography.titleLarge)
                         }
-                        val title = when {
-                            settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true -> "计划详情"
-                            settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true -> "编辑账目"
-                            settingsPage == MONTH_REVIEW_CONTENT -> REVIEW_PAGE
-                            settingsPage == YEAR_REVIEW_CONTENT -> ANNUAL_REVIEW_PAGE
-                            else -> settingsPage ?: tab.title
-                        }
-                        Text(title,style=MaterialTheme.typography.titleLarge)
                     }
                 }
             },
@@ -345,7 +348,10 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
             // Let page content extend behind the raised button instead of reserving a blank strip.
             val contentBottom=(padding.calculateBottomPadding()-if(landscape||settingsPage!=null)0.dp else 18.dp).coerceAtLeast(0.dp)
             Row(Modifier.padding(start=padding.calculateStartPadding(LocalLayoutDirection.current),
-                end=padding.calculateEndPadding(LocalLayoutDirection.current),top=padding.calculateTopPadding(),bottom=contentBottom).fillMaxSize().then(if (settingsPage != null) Modifier.navigationBarsPadding() else Modifier)) {
+                end=padding.calculateEndPadding(LocalLayoutDirection.current),
+                top=if (showingReviewStory) 0.dp else padding.calculateTopPadding(),
+                bottom=if (showingReviewStory) 0.dp else contentBottom)
+                .fillMaxSize().then(if (settingsPage != null && !showingReviewStory) Modifier.navigationBarsPadding() else Modifier)) {
                 if(landscape&&settingsPage==null)NavigationRail(containerColor=MaterialTheme.colorScheme.surface,windowInsets=WindowInsets(0,0,0,0)) {
                     FilledIconButton(onClick=::openRecord,enabled=data.ready,
                         modifier=Modifier.size(48.dp).testTag("primary-add").semantics {contentDescription="记账"}) {Icon(Icons.Outlined.Add,null)}
@@ -464,20 +470,11 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     page == ANNUAL_REVIEW_PAGE -> ReviewPeriodScreen(true,
                         selectedReviewYear?.let(YearMonth::parse), today,
                         { selectedReviewYear = it.toString() }, { settingsPage = YEAR_REVIEW_CONTENT })
-                    page == YEAR_REVIEW_CONTENT -> Column(Modifier.fillMaxSize().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("${selectedReviewYear?.let(YearMonth::parse)?.year ?: today.year} 年",
-                            style = MaterialTheme.typography.titleLarge)
-                        EmptyState("年度回顾", "暂未开放", icon = Icons.Outlined.Assessment)
-                    }
-                    page == MONTH_REVIEW_CONTENT -> {
-                        val month = selectedReviewMonth?.let(YearMonth::parse) ?: YearMonth.from(today)
-                        key(month) {
-                            ReviewEditor(month, data, busy,
-                                { review -> vm.saveReview(review) { pageStateHolder.removeState(MONTH_REVIEW_CONTENT); settingsPage = REVIEW_PAGE } },
-                                { code -> openBillDetails(FilterSpec(month,
-                                    type = if (code == null) null else "expense", category = code)) })
-                        }
+                    page == MONTH_REVIEW_CONTENT || page == YEAR_REVIEW_CONTENT -> {
+                        val annual = page == YEAR_REVIEW_CONTENT
+                        val selection = if (annual) selectedReviewYear else selectedReviewMonth
+                        val period = selection?.let(YearMonth::parse) ?: YearMonth.from(today)
+                        ReviewStoryScreen(period, annual, data, today, ::backPage)
                     }
                     tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
                         BillsScreen(data, filter, ::change, ::openEntry,
@@ -589,8 +586,8 @@ private fun RecordPage(
             Row(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.Top) {
                 Icon(Icons.Outlined.PrivacyTip,null,tint=MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-                    Text("账目、预算、缴费计划和月度/年度回顾保存在本机，卸载应用会删除这些数据。",style=MaterialTheme.typography.bodyLarge)
-                    Text("请提前导出需要保存的账目，导出内容不包含预算、缴费计划和月度/年度回顾。",style=MaterialTheme.typography.bodyLarge)
+                    Text("账目、预算和缴费计划保存在本机，卸载应用会删除这些数据。月度和年度回顾根据本机账目即时生成。",style=MaterialTheme.typography.bodyLarge)
+                    Text("请提前导出需要保存的账目，导出内容不包含预算和缴费计划。",style=MaterialTheme.typography.bodyLarge)
                 }
             }
         }
