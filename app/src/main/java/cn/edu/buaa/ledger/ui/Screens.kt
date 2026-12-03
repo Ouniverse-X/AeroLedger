@@ -677,6 +677,17 @@ private fun PaymentCard(
                 )
                 Money(plan.amountCents, size = 28)
                 Subtitle(if (plan.status == "pending") "${plan.dueDate} 到期" else plan.dueDate.toString())
+                if (plan.status == "pending" && plan.reminderEnabled) {
+                    val reminderTime = Instant.ofEpochMilli(plan.scheduledReminderAt)
+                        .atZone(ZoneId.of(plan.zoneId)).format(PlanReminderDateTime)
+                    val accent = MaterialTheme.colorScheme.primary
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Notifications, null, Modifier.size(16.dp), tint = accent)
+                        Text("提醒时间 · $reminderTime",
+                            style = MaterialTheme.typography.bodyMedium, color = accent)
+                    }
+                }
             }
             Box {
                 IconButton({ menu = true }, enabled = !busy) {
@@ -709,3 +720,5 @@ private fun PaymentCard(
         }
     }
 }
+
+private val PlanReminderDateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")

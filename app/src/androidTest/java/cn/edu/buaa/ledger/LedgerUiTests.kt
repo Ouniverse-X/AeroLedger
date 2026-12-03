@@ -66,6 +66,9 @@ class LedgerUiTests {
                 compose.onNodeWithText("开启缴费计划通知").assertDoesNotExist()
             }
             val planCard = hasTestTag("payment-plan-${saved.id}")
+            val reminderOnCard = hasText("提醒时间 · $reminder 09:00") and hasAnyAncestor(planCard)
+            compose.onNodeWithTag("plans-list").performScrollToNode(reminderOnCard)
+            compose.onNode(reminderOnCard).assertIsDisplayed()
             fun openPlanMenu() {
                 compose.onNodeWithTag("plans-list").performScrollToNode(planCard)
                 compose.onNode(hasContentDescription("计划选项") and hasAnyAncestor(planCard)).performClick()
@@ -95,6 +98,7 @@ class LedgerUiTests {
             compose.onNodeWithTag("settings-back").performClick()
             val complete = hasText("完成计划") and hasAnyAncestor(planCard)
             compose.onNodeWithTag("plans-list").performScrollToNode(complete)
+            compose.onNode(reminderOnCard).assertDoesNotExist()
             compose.onNode(complete).performClick()
             compose.onNodeWithText("确认已经缴费？").assertIsDisplayed()
             compose.onNode(hasText("完成计划") and hasAnyAncestor(isDialog())).performClick()
