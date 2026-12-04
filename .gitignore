@@ -12,12 +12,6 @@ captures/
 /docx/
 /docs/
 /examples/
-/scripts/*.py
-/scripts/preview.html
-/scripts/start-preview.sh
-/scripts/stop-preview.sh
-**/__pycache__/
-*.py[cod]
 
 # Local credentials and signing material
 .env

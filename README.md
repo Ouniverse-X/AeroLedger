@@ -1,136 +1,39 @@
-# AeroLedger
+# 航小账 · AeroLedger
 
-**航小账 · 北航校园生活记账本**。使用 Kotlin、Jetpack Compose Material 3、Room 和 MVVM 构建的原生 Android 应用，支持离线记账、预算、统计、缴费计划和账单图片识别。最低支持 **Android 8.0 / API 26**，使用应用无需账号或开发环境。
+面向校园生活的离线 Android 记账本。记下日常收支，查看每月预算和消费趋势，也可以用账单图片辅助录入。账本保存在手机上，无需注册。
 
-本页说明 `main` 的源码功能，核对基于 [4aac153](https://github.com/Ouniverse-X/AeroLedger/commit/4aac1534aaf0b3073a093fa5a9ddf0d44edfad85)（2026-12-03）。仓库提供完整源码，便于团队二次开发；文件与目录采用英文命名。
+**[下载 v1.0.2 APK](https://github.com/Ouniverse-X/AeroLedger/releases/download/v1.0.2/AeroLedger-v1.0.2.apk)** · [发布记录](https://github.com/Ouniverse-X/AeroLedger/releases)
 
-## Download
+支持 **Android 8.0 及以上**。将 APK 下载到手机后打开，按系统提示完成安装。v1.0.2 沿用 v1.0.1 课程包的签名，可覆盖升级。换机或改装其他签名的版本前，请先导出账目。曾安装本地 v1.2.7 的用户应保留原应用，避免因降级而卸载。
 
-[下载 AeroLedger v1.0.2](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.0.2.apk)
+## 日常使用
 
-v1.0.2（versionCode 3）包含五栏导航、六色主题、相册单笔识账、启动动画及月度和年度回顾。支持 Android 8.0 及以上。安装包沿用 v1.0.1 课程包签名，可以覆盖升级。更新前建议导出账目。历史安装包与校验值见 [releases](releases/README.md) 和 [SHA256SUMS](releases/SHA256SUMS)。
-
-每位成员的账本保存在自己的手机，分享 APK 不会共享账目。当前没有账号、云同步或共享账本。
-
-## Features
-
-| 模块 | 当前 main 的功能 |
+| 入口 | 可以做什么 |
 | --- | --- |
-| 账单 | 月度收支与预算概况、最近 5 笔账单、类型和类别筛选、独立账单明细、回到本月 |
-| 记账 | 手动、文本、图片三种入口；金额、类别、备注、日期及可选交易时间；新增、修改、删除和连续记账 |
-| 分类 | 8 类支出、5 类收入；“其他”可填写最多 20 字的名称，明细显示自填名称，统计仍归入“其他” |
-| 预算 | 按月设置支出目标，显示剩余、用完与超支状态；账目变更后更新 |
-| 统计 | 收入／支出分类构成、可选月份区间的收支趋势、横向滚动与账单明细联动 |
-| 回顾 | 按所选月份或年份，从本机账目实时生成可滑动的只读故事页 |
-| 计划 | 独立创建与详情页；到期日期和提醒时间分别设置；完成、恢复、取消、删除及系统通知 |
-| CSV | 文件预览、无效和重复账目说明、确认导入、导入结果明细、按日期／类型／类别筛选导出 |
-| 外观与设置 | 红、橙、绿、青、蓝、紫六种渐变主题，跟随系统／浅色／深色模式，通知权限及数据与隐私说明 |
-| 启动与适配 | 可跳过的静音冷启动动画，账本书写与北航新主楼线稿，横屏布局适配 |
+| **账单** | 查看当月收支、预算和最近记录，按月份、收支类型或类别筛选明细。 |
+| **统计** | 查看收支构成与区间趋势，翻阅基于本机账目即时生成的月度和年度回顾。 |
+| **记账** | 手动填写、粘贴消费文本或从相册选图。可选填交易时间，“其他”类别可自填名称。 |
+| **计划** | 管理待缴项目，分别设置到期日与提醒时间。完成计划后，实际支出可另行记账。 |
+| **设置** | 选择六种主题色和浅深模式，管理通知权限，预览并导入或导出 CSV。 |
 
-金额以整数分保存，单笔与月度预算范围为 **0.01～999999.99 元**。预算只计算支出，收入不会抵扣已支出。**完成缴费计划不会自动生成账目**，实际交易需要另行确认记账。
+图片记账适合一张图只包含一笔交易。识别后可以查看原图，核对金额、日期和分类，再保存。遇到多笔账单请先裁剪或重选。识别在本机完成。
 
-## Usage
+**数据保存在手机上。** CSV 可用于转移账目，支持旧六列、七列和当前九列格式。导出的文件只包含账目，预算和缴费计划需另行记录。卸载应用或清除数据会移除本机账本。
 
-### 导航与日常记账
+## 从源码构建
 
-底部提供 **账单、统计、记账、计划、设置** 五个入口。账单首页显示概况、预算和最近记录；进入“账单明细”可查找与核对记录。中央“记账”入口包含手动、文本和图片标签。
-
-日期默认使用手机系统时间和时区。当月新增默认当天，历史月补账沿用所选日或月初；账单首页月份最多选到当前月，跨日或返回前台会刷新日期基准。“这笔账发生在”可选填 `HH:mm`，同时保留发生时的时区；旧账目未记录的时间保持未知，不会补造。
-
-支出分类为餐饮、购物、交通、学习、生活、医疗、娱乐、其他；收入分类为生活费、奖助学金、兼职、红包、其他。两类使用独立的冷暖渐变色阶，自填名称统一归入对应的“其他”统计。
-
-### 图片记账
-
-1. 点击“记账”→“图片记账”→“从相册选图”，选择只包含一笔交易的图片。
-2. 端侧中文 OCR 识别后，打开记账表单，预填可识别字段，并提示缺失或不明确的内容。
-3. 可点击“查看原图”缩放、拖动核对，再检查金额、日期、时间、收支类型、类别与备注。
-4. 点击“保存账目”后才会入账。重新选图需要确认；新图识别成功后才替换当前草稿。
-
-若无法确定唯一账单，会提示“您选择的图片可能包含多笔账单，请裁剪或重选”。当前流程使用相册单笔识别，不提供早期的外部分享入口、系统授权截屏或多单依次确认。模型随 APK 打包，识别无需联网；真实截图的版式、清晰度和字段完整性仍会影响结果，保存前需人工核对。
-
-### 统计与回顾
-
-统计分为“构成、趋势、回顾”。构成可查看整月收入或支出，趋势可选择月份区间并横向滚动，相关数据可联动到独立账单明细。
-
-月度和年度回顾根据所选期间的本机账目即时生成，采用可滑动的只读故事页，显示记录笔数、收支结余、主要支出类别、最大单笔支出等。月度回顾在已设预算时展示预算状态，年度回顾展示支出最高的月份；尚未结束的期间只统计到当天。回顾不提供正文编辑或保存操作，也不推断未记录的消费。
-
-### 缴费计划
-
-在“计划”中新增待缴项目，分别填写到期日期和可选提醒时间。开启提醒后，待缴卡片会显示提醒日期和时间。详情页可完成、取消、删除，历史计划也可恢复；修改状态会重新核对通知安排。
-
-通知需要系统授权，可在“设置”→“管理权限”进入系统通知设置。提醒到达受设备省电和后台策略影响；系统强行停止应用后需重新打开，不能据此承诺后台准时送达。
-
-### 数据导入与导出
-
-在“设置”→“数据导入与导出”选择文件或导出范围。导入先预览，再确认写入；无效行和重复行可查看说明。已存在或同文件重复的记录 ID 会跳过，不覆盖旧账目；相同交易若使用不同 ID 重复导入，仍需人工核对。导入结果明细仅展示本次成功写入的账目。
-
-导出支持选择日期、收支类型和类别，并提供预览。CSV 为 UTF-8，当前导出九列：
-
-```csv
-id,type,amount,date,category,note,customCategory,transactionTime,transactionZone
-```
-
-导入兼容旧六列、七列和当前九列格式；旧分类名称“生活缴费、其他支出、其他收入”会归一化。`customCategory` 仅用于“其他”，最多 20 字；`transactionTime` 为可选 `HH:mm`，填写时需同时提供有效的 `transactionZone`，未填写时间时两列均留空。
-
-**CSV 只包含账目，不包含预算、缴费计划或未保存草稿。** 当前 main 没有完整账本 JSON 备份与恢复入口，卸载或换机前应先导出账目，并另行记录需要保留的预算和计划。
-
-## Data and Privacy
-
-账目、预算、计划和外观偏好保存于本机。应用无账号、无云同步，不读取银行、支付账户、短信或其他应用通知；应用不使用联网权限。文本提取、消费回顾和图片识别均在本机完成。
-
-图片原图副本仅用于当前草稿核对；CSV 通过系统文件选择器授权。导出文件可能含个人信息，由使用者选择保存位置和分享对象。卸载或清除应用数据会删除本机账本，系统自动备份已关闭。
-
-正式界面没有载入示例账目或创建通知验收计划的入口。测试使用虚构数据；演示时可用外部脚本准备 CSV，示例价格不代表校园真实价格或实时支付记录。
-
-Room 当前数据库版本为 **4**，通过显式 `1→2→3→4` 迁移保留旧数据：增加自填分类、可选交易时间与时区、独立计划提醒时间。此迁移链属于 main 源码；v1.0.2 包含这些数据库变更。
-
-## Build
-
-开发环境需要 **JDK 17、Android SDK Platform 35、Build Tools 35.0.0**。可用 Android Studio 打开项目根目录，或通过命令行构建。首次构建需联网下载 Gradle 和依赖，应用运行可离线。
+项目使用 **Kotlin、Jetpack Compose 和 Room**。准备 JDK 17、Android SDK Platform 35 与 Build Tools 35.0.0。Android Studio 可直接打开项目根目录，命令行可配置 `ANDROID_HOME` 或在 `local.properties` 中填写 `sdk.dir`。
 
 ```bash
-git clone --branch main --single-branch https://github.com/Ouniverse-X/AeroLedger.git
+git clone https://github.com/Ouniverse-X/AeroLedger.git
 cd AeroLedger
-# 在 local.properties 配置 sdk.dir，或设置 ANDROID_HOME。
 ./gradlew :app:assembleDebug
 ```
 
-生成的 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，传到安卓手机即可安装。Release 构建使用 `./gradlew :app:assembleRelease`，产物为 `app/build/outputs/apk/release/app-release.apk`；本地自行构建的 Release 使用本机的 debug 证书，覆盖安装时须匹配已安装版本的签名。Windows 使用 `gradlew.bat`，Linux 也可使用现有的 `scripts/build.sh`。
+Windows 使用 `gradlew.bat :app:assembleDebug`。产物位于 `app/build/outputs/apk/debug/app-debug.apk`。本地构建使用本机开发签名，团队分发请使用上面的发布包。
 
-版本固定为 Gradle 8.9、AGP 8.7.3、Kotlin 1.9.24、Compose BOM 2024.06.00 和 Room 2.6.1。环境、构建、签名和二次开发说明见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+- `app/src/main/` 包含界面、记账规则、离线识图、通知调度与 Android 资源。
+- `app/schemas/` 保存 Room 数据库的版本快照，供账本迁移使用。
+- `releases/` 保存已发布的课程安装包。
 
-## Validation
-
-无需 Android SDK 的核心业务规则检查：
-
-```bash
-./scripts/test-core.sh
-```
-
-JVM 单元测试、APK 构建与静态检查：
-
-```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
-```
-
-以上 Gradle 命令仅构建设备测试包，不会运行设备测试或启动模拟器。设备测试需使用可清空的专用安卓设备，并按 [开发指南](DEVELOPMENT.md#test) 显式执行；不要在保存个人账本的手机上运行。
-
-各轮构建及设备验证范围见对应 PR；不能将测试包编译成功视为真机验收。真实平台截图的识别准确率、无 GMS 手机和厂商后台提醒策略仍需实际验证。[RECEIPT_VALIDATION.md](RECEIPT_VALIDATION.md) 是 2026-11-12 的历史识图验证记录，其中早期的分享、授权截屏和多单流程不代表当前 main。
-
-## Development
-
-- [DEVELOPMENT.md](DEVELOPMENT.md)：环境、构建、测试及二次开发。
-- [ARCHITECTURE.md](ARCHITECTURE.md)：模块职责、数据模型、统计与提醒流程。
-- [REFERENCES.md](REFERENCES.md)：参考项目、固定提交与许可证说明。
-
-```text
-app/src/main/          应用代码与 Android 资源
-app/src/test/          JVM 单元测试
-app/src/androidTest/   数据库、OCR、通知与界面测试
-app/schemas/          Room 各版本结构快照
-scripts/              构建、业务检查与专用设备测试入口
-tests/                独立 Java 业务规则测试
-releases/             历史课程 APK 与 SHA-256 校验值
-```
-
-参考仓库副本、私有截图、OCR 输出、开发缓存、签名文件和本机配置不纳入源码提交。当前页面按 main 已有实现编写，未合入的本地实验功能不作为 main 功能列出。
+项目独立实现，参考了 MoneyBook 的离线记账结构和 AutoAccounting 的账单处理思路。[MoneyBook](https://github.com/AndersOnLin4/moneybook) · [AutoAccounting](https://github.com/AutoAccountingOrg/AutoAccounting)
