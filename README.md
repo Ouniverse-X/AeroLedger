@@ -6,11 +6,9 @@
 
 ## Download
 
-[下载历史课程安装包 AeroLedger-v1.0.1.apk](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.0.1.apk)
+[下载 AeroLedger v1.0.2](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.0.2.apk)
 
-**该 APK 保存于 2026-11-12，尚未随后续源码更新。** 它不包含本页介绍的五栏导航、六色主题、独立缴费计划页面、单笔图片记账新流程、启动动画及月度／年度故事回顾。要体验当前 `main`，请按下方构建说明生成 APK。历史安装包与校验值见 [releases](releases/README.md) 和 [SHA256SUMS](releases/SHA256SUMS)。
-
-当前 `main` 的构建配置仍为 `versionName 1.0.1`、`versionCode 2`，Debug 和 Release 都使用构建机的 debug 证书。Release 启用了压缩，但尚未配置独立发布签名；不同开发机生成的包可能无法互相覆盖。覆盖升级前应确认签名与版本兼容，并导出需要保存的账目，不要直接卸载未备份的应用。
+v1.0.2（versionCode 3）包含五栏导航、六色主题、相册单笔识账、启动动画及月度和年度回顾。支持 Android 8.0 及以上。安装包沿用 v1.0.1 课程包签名，可以覆盖升级。更新前建议导出账目。历史安装包与校验值见 [releases](releases/README.md) 和 [SHA256SUMS](releases/SHA256SUMS)。
 
 每位成员的账本保存在自己的手机，分享 APK 不会共享账目。当前没有账号、云同步或共享账本。
 
@@ -84,7 +82,7 @@ id,type,amount,date,category,note,customCategory,transactionTime,transactionZone
 
 正式界面没有载入示例账目或创建通知验收计划的入口。测试使用虚构数据；演示时可用外部脚本准备 CSV，示例价格不代表校园真实价格或实时支付记录。
 
-Room 当前数据库版本为 **4**，通过显式 `1→2→3→4` 迁移保留旧数据：增加自填分类、可选交易时间与时区、独立计划提醒时间。此迁移链属于 main 源码；历史 APK 不包含后续数据库变更。
+Room 当前数据库版本为 **4**，通过显式 `1→2→3→4` 迁移保留旧数据：增加自填分类、可选交易时间与时区、独立计划提醒时间。此迁移链属于 main 源码；v1.0.2 包含这些数据库变更。
 
 ## Build
 
@@ -97,7 +95,7 @@ cd AeroLedger
 ./gradlew :app:assembleDebug
 ```
 
-生成的 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，传到安卓手机即可安装。Release 构建使用 `./gradlew :app:assembleRelease`，产物为 `app/build/outputs/apk/release/app-release.apk`；当前签名限制见上方 Download 说明。Windows 使用 `gradlew.bat`，Linux 也可使用现有的 `scripts/build.sh`。
+生成的 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，传到安卓手机即可安装。Release 构建使用 `./gradlew :app:assembleRelease`，产物为 `app/build/outputs/apk/release/app-release.apk`；本地自行构建的 Release 使用本机的 debug 证书，覆盖安装时须匹配已安装版本的签名。Windows 使用 `gradlew.bat`，Linux 也可使用现有的 `scripts/build.sh`。
 
 版本固定为 Gradle 8.9、AGP 8.7.3、Kotlin 1.9.24、Compose BOM 2024.06.00 和 Room 2.6.1。环境、构建、签名和二次开发说明见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
