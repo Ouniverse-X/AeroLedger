@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import cn.edu.buaa.ledger.LedgerApp
 import cn.edu.buaa.ledger.MainActivity
+import cn.edu.buaa.ledger.R
 import cn.edu.buaa.ledger.data.AppearanceStore
 import cn.edu.buaa.ledger.data.TransactionEntity
 import cn.edu.buaa.ledger.recognition.ChineseOcrEngine
@@ -51,8 +52,6 @@ class PaymentAccessibilityService : AccessibilityService() {
     private var candidatePageSignature = ""
     private var candidatePagePackage = ""
     private var candidatePagePayment: ParsedPayment? = null
-    private val shownCandidateIds = linkedSetOf<String>()
-    private val shownCandidateKeys = linkedSetOf<String>()
     private var pendingPackageExit = ""
     private var candidatePageExitScheduled = false
     private var retry = 0
@@ -102,6 +101,8 @@ class PaymentAccessibilityService : AccessibilityService() {
                 return
             }
             dismissActiveCandidate()
+            resetPage()
+            retry = 0
         }
     }
     /** Event-driven reads are backed by a 300 ms tree poll and a 600 ms visual fallback. */
@@ -135,8 +136,12 @@ class PaymentAccessibilityService : AccessibilityService() {
                     runtime.pagePoll(pkg, pageChanged = true, source = if (visible.text.isNotBlank()) "无障碍页面内容" else "无障碍页面结构")
                     lastPageEventAt = SystemClock.uptimeMillis()
                     schedule(100L, forceOcr = true)
-                } else if (currentPackage.isNotBlank()) {
+                    } else if (currentPackage.isNotBlank()) {
                     deferPackageExit()
+                        if (overlay.candidateId == null && !candidateSaving()) {
+                            resetPage()
+                            retry = 0
+                        }
                 }
             }
             if (selected) {
@@ -170,19 +175,20 @@ class PaymentAccessibilityService : AccessibilityService() {
         readCurrentPageFromShortcut()
     }
     private val shortcut = object : AccessibilityButtonController.AccessibilityButtonCallback() {
-        override fun onClicked(controller: AccessibilityButtonController) {
-            if (!runtime.preferences.enabled) {
-                overlay.showTip("请先在航小账开启自动记账，再使用快捷图标", force = true)
-                return
-            }
-            if (shortcutTapPending) {
-                handler.removeCallbacks(shortcutSingleTap)
-                shortcutTapPending = false
-                runtime.preferences.pages = !runtime.preferences.pages
-            } else {
-                shortcutTapPending = true
-                handler.postDelayed(shortcutSingleTap, 300L)
-            }
+        override fun onClicked(controller: AccessibilityButtonController) = handleShortcutTap()
+    }
+    private fun handleShortcutTap() {
+        if (!runtime.preferences.enabled) {
+            overlay.showTip("请先在航小账开启自动记账，再使用快捷图标", force = true)
+            return
+        }
+        if (shortcutTapPending) {
+            handler.removeCallbacks(shortcutSingleTap)
+            shortcutTapPending = false
+            runtime.preferences.pages = !runtime.preferences.pages
+        } else {
+            shortcutTapPending = true
+            handler.postDelayed(shortcutSingleTap, 300L)
         }
     }
 
@@ -222,7 +228,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 if (!runtime.allows(result.input.packageName, result.input.source)) return@collect
                 val item = result.candidate
                 if (item == null) {
-                    runtime.reportPage(PageCapturePhase.ERROR, "未能保存识别结果，请在航小账检查账本。")
+                    runtime.reportPage(PageCapturePhase.NOT_BILL, "未识别到完整交易信息，没有创建账单记录。", result.input.packageName)
                     return@collect
                 }
                 // Do not pop an old result over another app or another page.
@@ -234,31 +240,16 @@ class PaymentAccessibilityService : AccessibilityService() {
                     sameRecognizedPage(current, recognized)
                 else stablePageHash(snapshot.text) == result.input.originPageHash
                 if (!sameBill) return@collect
-                if (item.status == "pending") {
-                    val displayKey = candidateDisplayKey(item, recognized, result.input.originPageHash)
-                    if (overlay.candidateId != item.id &&
-                        (item.id in shownCandidateIds || displayKey in shownCandidateKeys)) return@collect
-                    runtime.reportPage(PageCapturePhase.RECOGNIZED, "已识别到账单，等待你核对后入账。", item.packageName)
-                    cancelPackageExit()
-                    cancelCandidatePageExit()
-                    candidatePagePackage = item.packageName
-                    candidatePagePayment = recognized
-                    candidatePageSignature = pageSignature(snapshot)
-                    shownCandidateIds += item.id
-                    shownCandidateKeys += displayKey
-                    if (shownCandidateIds.size > 32) shownCandidateIds.remove(shownCandidateIds.first())
-                    if (shownCandidateKeys.size > 32) shownCandidateKeys.remove(shownCandidateKeys.first())
-                    if (overlay.candidateId != item.id) {
-                        overlay.showCandidate(item)
-                    }
-                } else {
-                    val message = when (item.status) {
-                        "confirmed" -> "这笔账单已经入账，不会重复添加。"
-                        "ignored" -> "这笔账单已忽略，不会重复添加。"
-                        else -> "这笔账单已在待确认列表，不会重复添加。"
-                    }
-                    runtime.reportPage(PageCapturePhase.DUPLICATE, message, item.packageName)
-                    overlay.showTip(message)
+                runtime.reportPage(PageCapturePhase.RECOGNIZED,
+                    if (item.duplicateOf != null) "发现相似账目；仍可重复入账。" else "已识别到账单，核对后直接入账。",
+                    item.packageName)
+                cancelPackageExit()
+                cancelCandidatePageExit()
+                candidatePagePackage = item.packageName
+                candidatePagePayment = recognized
+                candidatePageSignature = pageSignature(snapshot)
+                if (overlay.candidateId != item.id) {
+                    overlay.showCandidate(item)
                 }
             }
         }
@@ -350,18 +341,9 @@ class PaymentAccessibilityService : AccessibilityService() {
         val expected = candidatePagePayment
         if (expected == null) return currentSignature == candidatePageSignature
         val current = PaymentParser.parse(PaymentInput(
-            snapshot.pkg, "accessibility", "", "", snapshot.text, System.currentTimeMillis(), session, stablePageHash(snapshot.text)
+            snapshot.pkg, "accessibility", "", snapshot.text, System.currentTimeMillis(), session, stablePageHash(snapshot.text)
         ))
         return current?.let { sameRecognizedPage(it, expected) } ?: (currentSignature == candidatePageSignature)
-    }
-
-    private fun candidateDisplayKey(candidate: CaptureCandidate, parsed: ParsedPayment?, pageHash: String): String {
-        val trade = candidate.tradeKey ?: parsed?.tradeId?.takeIf(String::isNotBlank)
-        if (trade != null) return candidate.packageName + "|" + trade
-        val merchant = parsed?.merchant?.ifBlank { candidate.merchant } ?: candidate.merchant
-        val time = if (candidate.exactTime) candidate.occurredAt.toString() else pageHash
-        return fingerprint(listOf(candidate.packageName, candidate.amountCents, candidate.type, candidate.kind, merchant, time)
-            .joinToString("|"))
     }
 
     private fun dismissActiveCandidate() {
@@ -443,24 +425,34 @@ class PaymentAccessibilityService : AccessibilityService() {
             dismissActiveCandidate()
             currentPackage = pkg; resetPage()
         }
+        if (PaymentParser.isTransactionListPage(snapshot.text)) {
+            dismissActiveCandidate()
+            resetPage()
+            clearPendingVisualFrame()
+            runtime.pageRead(pkg, snapshot.text.length)
+            runtime.reportPage(PageCapturePhase.NOT_BILL, "当前是账单消息列表，打开单笔账单详情后再识别。", pkg)
+            if (manual) overlay.showTip("当前是账单消息列表，请打开单笔账单详情后识别。")
+            return
+        }
         if (!manual && overlay.candidateId != null && pageSignature(snapshot) == candidatePageSignature) {
             return
         }
         var visualFrame = if (forceOcr) takePendingVisualFrame(snapshot) else null
         val name = PaymentApps.names.getValue(pkg)
         runtime.pageRead(pkg, snapshot.text.length)
-        val input = PaymentInput(pkg, "accessibility", "", "", snapshot.text, System.currentTimeMillis(), session, stablePageHash(snapshot.text))
+        val input = PaymentInput(pkg, "accessibility", "", snapshot.text, System.currentTimeMillis(), session, stablePageHash(snapshot.text))
         val parsed = PaymentParser.parse(input)
         if (parsed != null) {
             val identity = parsed.pageIdentity(pkg)
             if (identity == lastIdentity && !manual) { visualFrame?.recycle(); return }
             lastIdentity = identity
-            runtime.reportPage(PageCapturePhase.SAVING, "已读取$name 账单，正在保存待确认结果。", pkg)
             val pageInput = input.copy(eventKey = "page:$session:$identity")
-            runtime.submit(pageInput)
-            if (!parsed.exactTime || parsed.merchant.isBlank()) {
+            if ((!parsed.exactTime || parsed.merchant.isBlank()) && runtime.allows(pkg, "ocr")) {
                 val frame = visualFrame; visualFrame = null
-                startOcr(snapshot, pageInput, pkg, name, manual, visualFrame = frame)
+                startOcr(snapshot, pageInput, pkg, name, manual, visualFrame = frame, fallbackInput = pageInput)
+            } else {
+                runtime.reportPage(PageCapturePhase.SAVING, "已读取$name 账单，正在整理识别结果。", pkg)
+                runtime.submit(pageInput)
             }
             visualFrame?.recycle()
             return
@@ -500,14 +492,16 @@ class PaymentAccessibilityService : AccessibilityService() {
         name: String,
         manual: Boolean,
         forceOcr: Boolean = false,
-        visualFrame: Bitmap? = null
+        visualFrame: Bitmap? = null,
+        fallbackInput: PaymentInput? = null
     ) {
         if (!runtime.allows(pkg, "ocr")) {
             visualFrame?.recycle()
+            fallbackInput?.let(runtime::submit)
             if (manual) overlay.showTip("请先在自动记账设置中开启离线截图补充", force = true)
             return
         }
-        if (Build.VERSION.SDK_INT < 30) { visualFrame?.recycle(); return }
+        if (Build.VERSION.SDK_INT < 30) { visualFrame?.recycle(); fallbackInput?.let(runtime::submit); return }
         if (!manual && forceOcr && visualFrame == null && visualProbeInFlight) {
             forceOcrPending = true
             return
@@ -515,6 +509,7 @@ class PaymentAccessibilityService : AccessibilityService() {
         if (SystemClock.elapsedRealtime() - lastOcr < if (manual) 1000L else AUTO_OCR_INTERVAL_MS) {
             visualFrame?.recycle()
             if (!manual && forceOcr) forceOcrPending = true
+            else fallbackInput?.let(runtime::submit)
             return
         }
         forceOcrPending = false
@@ -538,6 +533,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 val image = bitmap ?: run {
                     if (runtime.pageStatus.value.phase == PageCapturePhase.OCR)
                         runtime.reportPage(PageCapturePhase.INCOMPLETE, "页面已变化或截图未完成，请重新打开账单详情。", pkg)
+                    if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
                     return@launch
                 }
                 val capturedVisualSignature = visualFingerprint(image)
@@ -559,15 +555,17 @@ class PaymentAccessibilityService : AccessibilityService() {
                     val identity = recognized.pageIdentity(pkg)
                     val eventKey = input.eventKey.ifBlank { "page:$pageSession:$identity" }
                     if (input.eventKey.isBlank()) lastIdentity = identity
-                    runtime.reportPage(PageCapturePhase.SAVING, "图片识别完成，正在保存待确认结果。", pkg)
+                    runtime.reportPage(PageCapturePhase.SAVING, "图片识别完成，正在整理识别结果。", pkg)
                     runtime.submit(ocrInput.copy(eventKey = eventKey))
                 } else {
                     runtime.reportPage(PageCapturePhase.INCOMPLETE, "图片未识别到唯一的已完成交易，请打开单笔账单详情。", pkg)
+                    if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
                     if (manual) overlay.showTip("未识别到完整账单 · 请打开单笔交易详情", force = true)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 runtime.reportPage(PageCapturePhase.ERROR, "页面识图失败或受系统保护，可改用相册选图。", pkg)
+                if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
                 if (manual) overlay.showTip("当前页面无法识图，可使用相册选图", force = true)
             } finally {
                 bitmap?.recycle(); processing = false; overlay.hiddenForScreenshot(false)
@@ -583,7 +581,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 val draft = candidate.draft()
                 val entry = TransactionEntity(candidate.id, candidate.type, candidate.amountCents, LocalDate.parse(draft.date).toEpochDay(),
                     candidate.category, candidate.merchant, transactionTime = draft.transactionTime, transactionZone = draft.transactionZone)
-                withContext(Dispatchers.IO) { runtime.repository.confirm(candidate.id, entry) }
+                withContext(Dispatchers.IO) { runtime.repository.confirmDirect(candidate, entry) }
                 dismissActiveCandidate()
                 runtime.reportPage(PageCapturePhase.RECOGNIZED, "账单已确认入账。", candidate.packageName)
                 overlay.showTip("确认成功 · 账单已入账", force = true)

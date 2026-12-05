@@ -7,8 +7,8 @@ import java.time.ZoneId
 
 class PaymentParserTest {
     private val now = 1_800_000_000_000L
-    private fun input(text: String, pkg: String = "com.tencent.mm", title: String = "微信支付", source: String = "notification") =
-        PaymentInput(pkg, source, "event-1", title, text, now)
+    private fun input(text: String, pkg: String = "com.tencent.mm", source: String = "accessibility") =
+        PaymentInput(pkg, source, "event-1", text, now)
     private fun parse(text: String) = PaymentParser.parse(input(text))
 
     @Test fun paymentAmountMerchantAndFood() {
@@ -19,7 +19,7 @@ class PaymentParserTest {
         assertEquals("food", result.category)
     }
     @Test fun alipayIncome() {
-        val result = requireNotNull(PaymentParser.parse(input("收款成功\n到账金额：￥100.50", "com.eg.android.AlipayGphone", "支付宝")))
+        val result = requireNotNull(PaymentParser.parse(input("收款成功\n到账金额：￥100.50", "com.eg.android.AlipayGphone")))
         assertEquals("income", result.type)
         assertEquals(10050L, result.amountCents)
     }
@@ -38,7 +38,7 @@ class PaymentParserTest {
         assertEquals("transfer", result.kind)
     }
     @Test fun ordinaryWechatChatRejected() {
-        assertNull(PaymentParser.parse(input("支付成功 32.00元", title = "同学")))
+        assertNull(PaymentParser.parse(input("支付成功\n32.00元\n发送消息")))
     }
     @Test fun unsupportedPackageRejected() {
         assertNull(PaymentParser.parse(input("支付成功 32.00元", pkg = "com.example.chat")))
@@ -72,6 +72,12 @@ class PaymentParserTest {
         assertTrue(result.exactTime)
         assertEquals(LocalDateTime.of(2026,12,5,12,30,25).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), result.occurredAt)
     }
+    @Test fun transactionTimeAfterSeparateAccessibilityRowsWinsOverStatusClock() {
+        val text = "21:35\n支付成功\n付款金额：17.98元\n支付时间\n账单详情\n2026年12月5日\n11:24:49"
+        val result = requireNotNull(PaymentParser.parse(input(text, source = "accessibility")))
+        assertTrue(result.exactTime)
+        assertEquals(LocalDateTime.of(2026,12,5,11,24,49).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), result.occurredAt)
+    }
     @Test fun chineseAndSlashDatesAreAcceptedAndInvalidDatesFallBack() {
         listOf("2026年12月5日12:30:25", "2026/12/5 12:30:25").forEach { time ->
             val result = requireNotNull(parse("支付成功\n12元\n支付时间：$time"))
@@ -84,7 +90,7 @@ class PaymentParserTest {
         val result = requireNotNull(parse("支付成功\n12.00元"))
         assertFalse(result.exactTime)
         assertEquals(now, result.occurredAt)
-        assertTrue(result.warnings.contains("采集时间"))
+        assertTrue(result.warnings.contains("交易时间"))
     }
     @Test fun thousandsSeparatorAccepted() { assertEquals(123456L, parse("支付成功\n付款金额：1,234.56元")?.amountCents) }
     @Test fun pageCompletionWithStandaloneAmount() {
@@ -101,12 +107,12 @@ class PaymentParserTest {
         assertNull(parse("支付成功\n共2笔\n32.00元"))
     }
     @Test fun incomeExpenseConflictRejected() { assertNull(parse("支付成功\n收款成功\n32.00元")) }
-    @Test fun bankNotificationsSupportedButNotBankPages() {
-        assertEquals(1500L, PaymentParser.parse(input("消费人民币15.00元", pkg = "com.icbc", title = "交易提醒"))?.amountCents)
+    @Test fun paymentNotificationsAndBankPagesAreNotRead() {
+        assertNull(PaymentParser.parse(input("消费人民币15.00元", pkg = "com.icbc", source = "notification")))
         assertFalse(PaymentParser.possiblePage("com.icbc", "支付成功\n15.00元"))
     }
-    @Test fun bankSingleLineBalanceDoesNotHidePayment() {
-        assertEquals(1500L, PaymentParser.parse(input("您尾号1234的账户消费人民币15.00元，余额100.00元", pkg = "com.icbc", title = "交易提醒"))?.amountCents)
+    @Test fun notificationOnlyPaymentTextIsNotRead() {
+        assertNull(PaymentParser.parse(input("您尾号1234的账户消费人民币15.00元，余额100.00元", pkg = "com.icbc", source = "notification")))
     }
     @Test fun conflictingSignedDirectionsAreRejected() {
         assertNull(PaymentParser.parse(input("交易成功\n+32.00\n-32.00", source = "accessibility")))

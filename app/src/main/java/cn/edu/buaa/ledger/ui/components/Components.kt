@@ -23,22 +23,22 @@ import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.money
 import java.time.LocalDate
 
-/** Ordered cool/warm ramps; other is the soft final stop in each ramp. */
+/** Bright, soft category colors used by the dashboard, lists, and charts. */
 fun categoryColor(code: String): Color = when(code) {
-    "food" -> ThemeColor.BLUE.start
-    "shopping" -> lerp(ThemeColor.BLUE.start, ThemeColor.TEAL.start, .33f)
-    "transport" -> lerp(ThemeColor.BLUE.start, ThemeColor.TEAL.start, .67f)
-    "study" -> ThemeColor.TEAL.start
-    "bills" -> lerp(ThemeColor.TEAL.start, ThemeColor.TEAL.container, .25f)
-    "medical" -> lerp(ThemeColor.TEAL.start, ThemeColor.TEAL.container, .50f)
-    "entertainment" -> lerp(ThemeColor.TEAL.start, ThemeColor.TEAL.container, .75f)
-    "other" -> ThemeColor.TEAL.container
-    "allowance" -> ThemeColor.RED.start
-    "scholarship" -> ThemeColor.ORANGE.start
-    "work" -> lerp(ThemeColor.ORANGE.start, ThemeColor.ORANGE.container, .33f)
-    "gift" -> lerp(ThemeColor.ORANGE.start, ThemeColor.ORANGE.container, .67f)
-    "other_income" -> ThemeColor.ORANGE.container
-    else -> ThemeColor.TEAL.container
+    "food" -> Color(0xFFFFA13A)
+    "shopping" -> Color(0xFF8A78F0)
+    "transport" -> Color(0xFF4A9CF5)
+    "study" -> Color(0xFF4383E8)
+    "bills" -> Color(0xFF35B89B)
+    "medical" -> Color(0xFFEC7189)
+    "entertainment" -> Color(0xFFA276E8)
+    "other" -> Color(0xFF91A4BB)
+    "allowance" -> Color(0xFFEE7795)
+    "scholarship" -> Color(0xFFF1A43D)
+    "work" -> Color(0xFF40AE83)
+    "gift" -> Color(0xFF9C78D8)
+    "other_income" -> Color(0xFF4E99DB)
+    else -> Color(0xFF91A4BB)
 }
 fun categoryIcon(code: String): ImageVector = when(code) {
     "food" -> Icons.Outlined.Restaurant; "shopping" -> Icons.Outlined.ShoppingBag
@@ -51,9 +51,14 @@ fun categoryIcon(code: String): ImageVector = when(code) {
 fun categoryName(code: String) = campusCategories.firstOrNull { it.code == code }?.name ?: code
 
 @Composable fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .38f))
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 @Composable fun SectionHeader(title: String, action: String? = null, onClick: () -> Unit = {}) {
@@ -95,7 +100,7 @@ private fun fontFeatureSettingsStyle() = androidx.compose.ui.text.TextStyle(font
 private fun Color.luminanceValue() = red * .2126f + green * .7152f + blue * .0722f
 
 @Composable fun EntryRow(item: TransactionEntity, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick=onClick).padding(vertical=12.dp),
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick=onClick).padding(vertical=10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         CategoryAvatar(item.categoryCode)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -143,16 +148,29 @@ internal fun LedgerModeTabs(
     onSelect: (Int) -> Unit,
     enabled: Boolean = true
 ) {
-    TabRow(selectedTabIndex = selectedIndex) {
-        options.forEachIndexed { index, (label, icon) ->
-            Tab(selected = selectedIndex == index, onClick = { onSelect(index) }, enabled = enabled,
-                text = {
-                    Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(label, maxLines = 1)
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp)) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            options.forEachIndexed { index, (label, icon) ->
+                val selected = selectedIndex == index
+                Surface(
+                    onClick = { onSelect(index) },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                ) {
+                    Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(17.dp),
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text(label, maxLines = 1,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelLarge)
                     }
-                })
+                }
+            }
         }
     }
 }

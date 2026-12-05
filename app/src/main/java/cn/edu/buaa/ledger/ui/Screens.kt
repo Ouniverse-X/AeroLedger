@@ -183,27 +183,51 @@ private fun LedgerFilterDialog(
     var category by rememberSaveable { mutableStateOf(applied.category) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("筛选") },
+        icon = { Icon(Icons.Outlined.FilterAlt, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("分类筛选") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("收支类型", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+                    .padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(null to "全部收支", "expense" to "支出", "income" to "收入").forEach { (value, label) ->
-                        LedgerChip(type == value, {
+                        Surface(onClick = {
                             type = value
                             if (value != null && campusCategories.none { it.code == category && it.type == value }) {
                                 category = null
                             }
-                        }, label = { Text(label) })
+                        }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp),
+                            color = if (type == value) MaterialTheme.colorScheme.primary else Color.Transparent) {
+                            Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(label, color = if (type == value) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
                     }
                 }
                 Text("类别", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LedgerChip(category == null, { category = null }, label = { Text("全部类别") })
-                    val categories = campusCategories.filter { type == null || type == it.type }
-                    categories.forEach { item ->
-                        val label = if (type == null) filterCategoryLabel(item.code) else item.name
-                        LedgerChip(category == item.code, { category = item.code }, label = { Text(label) })
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f),
+                    shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterCategoryTile(null, "全部", category == null, { category = null }, Modifier.weight(1f))
+                            FilterCategoryTile("expense", "支出", type == "expense" && category == null, {
+                                type = "expense"; category = null
+                            }, Modifier.weight(1f))
+                            FilterCategoryTile("income", "收入", type == "income" && category == null, {
+                                type = "income"; category = null
+                            }, Modifier.weight(1f))
+                        }
+                        val categories = campusCategories.filter { type == null || type == it.type }
+                        categories.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { item ->
+                                    FilterCategoryTile(item.code, item.name, category == item.code,
+                                        { category = item.code; type = item.type }, Modifier.weight(1f))
+                                }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
                 }
             }
@@ -211,6 +235,28 @@ private fun LedgerFilterDialog(
         dismissButton = { TextButton({ type = null; category = null }) { Text("重置") } },
         confirmButton = { TextButton({ onApply(applied.copy(type = type, category = category)) }) { Text("应用") } }
     )
+}
+
+@Composable
+private fun FilterCategoryTile(code: String?, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 82.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
+        Column(Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (code == null) {
+                Icon(Icons.Outlined.Layers, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.primary)
+            } else if (code == "expense") {
+                Icon(Icons.Outlined.NorthEast, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.error)
+            } else if (code == "income") {
+                Icon(Icons.Outlined.SouthWest, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.secondary)
+            } else {
+                CategoryAvatar(code, Modifier.size(34.dp), selected)
+            }
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
 }
 
 private fun filterCategoryLabel(code: String): String = when (code) {
@@ -231,7 +277,7 @@ private fun filterCategoryLabel(code: String): String = when (code) {
         change(it)
         showFilter = false
     }
-    LazyColumn(modifier=Modifier.testTag("bills-list"),contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    LazyColumn(modifier=Modifier.testTag("bills-list"),contentPadding=PaddingValues(start=16.dp,end=16.dp,top=12.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         if (data.entries.isEmpty() && onFirstEntry != null) item {
             Panel {
                 Text("从第一笔开始", style = MaterialTheme.typography.titleMedium)
@@ -304,7 +350,7 @@ fun BillDetailsScreen(
     ).joinToString(" · ")
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("bill-details-list"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -339,19 +385,18 @@ fun BillDetailsScreen(
             }
         }
         item {
-            val accent = LocalThemeColor.current
-            Surface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
-                Column(Modifier.fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(accent.start, accent.end))).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("$range · ${visibleEntries.size} 笔", color = Color.White,
-                        style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        listOf("支出" to totals.expense, "收入" to totals.income).forEach { (label, amount) ->
-                            Column(Modifier.weight(1f)) {
-                                Text(label, color = Color.White.copy(alpha = .9f))
-                                Money(amount, Modifier.fillMaxWidth(), size = 24, color = Color.White)
-                            }
+            Panel {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(range + " · " + visibleEntries.size + " 笔", style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    listOf("支出" to totals.expense, "收入" to totals.income).forEach { (label, amount) ->
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Subtitle(label)
+                            Money(amount, Modifier.fillMaxWidth(), size = 24,
+                                color = if (label == "收入") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -398,25 +443,21 @@ private fun LazyListScope.billRows(
 
 @Composable
 private fun MonthlyTotalsCard(totals: Totals) {
-    val accent = LocalThemeColor.current
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color.Transparent) {
-        Column(
-            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(accent.start, accent.end))).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("本月支出", style = MaterialTheme.typography.bodyLarge, color = Color.White)
-                Icon(Icons.Outlined.FlightTakeoff, null, tint = Color.White, modifier = Modifier.size(24.dp))
-            }
-            Money(totals.expense, Modifier.fillMaxWidth(), size = 36, color = Color.White)
-            HorizontalDivider(color = Color.White.copy(alpha = .28f))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                for ((label, amount) in listOf("本月收入" to totals.income, "收支结余" to totals.balance)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                        Money(amount, Modifier.fillMaxWidth(), size = 22, color = Color.White)
-                    }
+    Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("本月支出（元）", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Outlined.BarChart, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Money(totals.expense, Modifier.fillMaxWidth(), size = 32)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for ((label, amount) in listOf("本月收入" to totals.income, "收支结余" to totals.balance)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Subtitle(label)
+                    Money(amount, Modifier.fillMaxWidth(), size = 19,
+                        color = if (label == "本月收入") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -449,18 +490,20 @@ fun StatisticsScreen(
         showRange = false
     }
     Column(Modifier.fillMaxSize()) {
-        LedgerModeTabs(
-            selectedIndex = section,
-            options = listOf(
-                "构成" to Icons.Outlined.DonutLarge,
-                "趋势" to Icons.Outlined.ShowChart,
-                "回顾" to Icons.Outlined.AutoStories
-            ),
-            onSelect = { section = it }
-        )
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            LedgerModeTabs(
+                selectedIndex = section,
+                options = listOf(
+                    "构成" to Icons.Outlined.DonutLarge,
+                    "趋势" to Icons.Outlined.ShowChart,
+                    "回顾" to Icons.Outlined.AutoStories
+                ),
+                onSelect = { section = it }
+            )
+        }
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (section == 2) {
@@ -668,16 +711,26 @@ fun PaymentsScreen(
     }
     LazyColumn(
         modifier = Modifier.testTag("plans-list"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("待缴计划 · ${pending.size} 项", style = MaterialTheme.typography.titleMedium)
-                TextButton(onAdd, enabled = !busy) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
-                    Text("添加计划")
+            Panel {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.EventNote, null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("缴费计划", style = MaterialTheme.typography.titleMedium)
+                        Subtitle("待缴 · " + pending.size + " 项")
+                    }
+                    FilledTonalButton(onAdd, enabled = !busy, shape = RoundedCornerShape(13.dp)) {
+                        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("新增")
+                    }
                 }
             }
         }
@@ -718,7 +771,9 @@ private fun PaymentCard(
                     )
                 )
                 Money(plan.amountCents, size = 28)
-                Subtitle(if (plan.status == "pending") "${plan.dueDate} 到期" else plan.dueDate.toString())
+                Subtitle(if (plan.status == "pending") plan.dueDate.toString() + " 到期" else plan.dueDate.toString())
+                Tag(if (plan.status == "pending") "待缴" else "已完成",
+                    if (plan.status == "pending") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
                 if (plan.status == "pending" && plan.reminderEnabled) {
                     val reminderTime = Instant.ofEpochMilli(plan.scheduledReminderAt)
                         .atZone(ZoneId.of(plan.zoneId)).format(PlanReminderDateTime)

@@ -2,6 +2,7 @@ package cn.edu.buaa.ledger.ui
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -18,43 +19,55 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import cn.edu.buaa.ledger.R
 import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.*
 import cn.edu.buaa.ledger.ui.components.*
 import java.time.LocalDate
 
 @Composable fun DataTransferScreen(busy:Boolean,onImport:()->Unit,onExport:()->Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        Panel { TransferAction("导入账目",false,!busy,onImport) }
-        Panel { TransferAction("导出账目",true,!busy,onExport) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Panel {
+            Text("账目数据",style=MaterialTheme.typography.titleMedium)
+            Subtitle("在本机导入或导出 CSV 账单文件。")
+        }
+        TransferAction("导出数据","将账单保存为 CSV 文件",true,!busy,onExport)
+        TransferAction("导入数据","从文件中恢复账单数据",false,!busy,onImport)
+        androidx.compose.foundation.Image(
+            painterResource(R.drawable.aeroledger_import_folder),
+            contentDescription=null,
+            modifier=Modifier.fillMaxWidth().height(178.dp),
+            contentScale=ContentScale.Fit
+        )
     }
 }
 
-@Composable private fun TransferAction(label:String,download:Boolean,enabled:Boolean,onClick:()->Unit) {
-    TextButton(onClick,Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled) {
-        TransferIcon(download)
-        Spacer(Modifier.width(12.dp));Text(label,Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null)
+@Composable private fun TransferAction(title:String,description:String,download:Boolean,enabled:Boolean,onClick:()->Unit) {
+    Surface(onClick=onClick,enabled=enabled,shape=androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        color=MaterialTheme.colorScheme.surface,shadowElevation=2.dp) {
+        Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer,
+                androidx.compose.foundation.shape.RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center) {
+                TransferIcon(download)
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Text(title,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                Subtitle(description)
+            }
+            Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable private fun TransferIcon(export:Boolean) {
-    val color=LocalContentColor.current
-    Canvas(Modifier.size(24.dp)) {
-        val unit=size.width/24f
-        val tray=Path().apply {
-            moveTo(3*unit,14*unit);lineTo(3*unit,21*unit)
-            lineTo(21*unit,21*unit);lineTo(21*unit,14*unit)
-        }
-        drawPath(tray,color,style=Stroke(2*unit,cap=StrokeCap.Round))
-        drawLine(color,Offset(12*unit,3*unit),Offset(12*unit,16*unit),2*unit,StrokeCap.Round)
-        val tip=if(export)3f else 16f
-        val wing=if(export)8f else 11f
-        drawLine(color,Offset(7*unit,wing*unit),Offset(12*unit,tip*unit),2*unit,StrokeCap.Round)
-        drawLine(color,Offset(17*unit,wing*unit),Offset(12*unit,tip*unit),2*unit,StrokeCap.Round)
-    }
+    Icon(if(export) Icons.Outlined.FileDownload else Icons.Outlined.FileUpload,null,
+        Modifier.size(24.dp),tint=MaterialTheme.colorScheme.primary)
 }
 
 @Composable private fun TransferEntry(entry:TransactionEntity) {
@@ -80,12 +93,33 @@ import java.time.LocalDate
 }
 
 @Composable fun ImportFileScreen(preview:ImportPreview?,busy:Boolean,onChoose:()->Unit,
-    onInvalid:()->Unit,onSkipped:()->Unit,onConfirm:()->Unit) {
+    onSample:()->Unit,onInvalid:()->Unit,onSkipped:()->Unit,onConfirm:()->Unit) {
     if (preview == null) {
-        Column(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-            FileCard(null,onChoose)
+        Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Panel {
+                FileCard(null,onChoose)
+                androidx.compose.foundation.Image(
+                    painterResource(R.drawable.aeroledger_import_folder),
+                    contentDescription=null,
+                    modifier=Modifier.fillMaxWidth().height(210.dp),
+                    contentScale=ContentScale.Fit
+                )
+                Text("选择账单文件",style=MaterialTheme.typography.titleMedium)
+                Subtitle("支持从航小账导出的 CSV 文件。导入前会先检查重复账目。")
+            }
+            Panel {
+                Text("测试账单样例",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                Subtitle("2026-09-01 至 2026-12-05 · 352 笔虚构样例，仅供预览和测试。")
+                OutlinedButton(onClick=onSample,enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                    Icon(Icons.Outlined.Science,null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("预览样例 CSV")
+                }
+                Text("只有在预览页点击确认导入后，样例才会写入账本。",style=MaterialTheme.typography.bodySmall,
+                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.weight(1f))
-            TransferButton(false,false,{})
+            TransferButton(false,!busy,onChoose)
         }
     } else ImportPreviewScreen(preview,busy,onChoose,onInvalid,onSkipped,onConfirm)
 }

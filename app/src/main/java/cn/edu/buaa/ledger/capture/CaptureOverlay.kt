@@ -66,11 +66,12 @@ class CaptureOverlay(private val service: AccessibilityService,
     }
     private fun label(text: String, size: Float = 14f) = TextView(service).apply {
         this.text = text; textSize = size
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         setTextColor(if (dark) accent.container.toArgb() else accent.end.toArgb())
         setPadding(0, dp(3), 0, dp(3))
     }
     private fun button(text: String, action: () -> Unit) = Button(service).apply {
-        this.text = text; textSize = 13f; isAllCaps = false
+        this.text = text; textSize = 14f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); isAllCaps = false
         minWidth = 0; minimumWidth = 0; minHeight = dp(42); minimumHeight = dp(42)
         setPadding(dp(7), 0, dp(7), 0)
         background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(accent.start.toArgb()) }
@@ -106,33 +107,43 @@ class CaptureOverlay(private val service: AccessibilityService,
     }
     fun showCandidate(candidate: CaptureCandidate) {
         handler.removeCallbacks(hideTip); hideTip.run(); dismissResult()
-        val time = Instant.ofEpochMilli(candidate.occurredAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        val needsReview = !candidate.exactTime || candidate.merchant.isBlank() || candidate.kind != "payment" || candidate.duplicateOf != null
+        val time = if (candidate.exactTime)
+            Instant.ofEpochMilli(candidate.occurredAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        else "交易时间待识别"
+        val needsTimeCompletion = !candidate.exactTime
         val panel = panel().apply {
-            addView(label("识别成功 · 核对后入账", 16f).apply { setTypeface(typeface, Typeface.BOLD) })
-            addView(label("${if (candidate.type == "income") "+" else "−"} ¥${LedgerRules.money(candidate.amountCents)}", 28f).apply { setTypeface(typeface, Typeface.BOLD) })
-            addView(label(candidate.merchant.ifBlank { "商户待补充" }, 17f))
+            addView(label(if (candidate.duplicateOf != null) "疑似重复 · 仍可入账" else "识别成功 · 核对后入账", 18f)
+                .apply { setTypeface(typeface, Typeface.BOLD) })
+            addView(label("${if (candidate.type == "income") "+" else "−"} ¥${LedgerRules.money(candidate.amountCents)}", 32f).apply { setTypeface(typeface, Typeface.BOLD) })
+            addView(label(candidate.merchant.ifBlank { "商户待补充" }, 19f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
             val category = campusCategories.firstOrNull { it.code == candidate.category }?.name.orEmpty()
-            addView(label("$category · $time · ${candidate.platform}"))
+            addView(label("$category · $time · ${candidate.platform}", 14f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
             val warning = when {
-                candidate.duplicateOf != null -> "疑似重复，请先核对已有账目。"
+                candidate.duplicateOf != null -> "发现相似账目；仍可重复入账。"
                 candidate.kind == "refund" -> "退款，请核对原支出与收支方向。"
                 candidate.kind == "transfer" -> "转账、充值或还款，请核对是否实际收支。"
                 !candidate.exactTime -> "未取得交易时间，请补齐后保存。"
                 candidate.merchant.isBlank() -> "商户未识别，请补齐后保存。"
                 else -> "这笔账单尚未入账。金额、日期或分类有误可点「修改」。"
             }
-            addView(label(warning, 13f))
+            addView(label(warning, 14f))
             addView(LinearLayout(service).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0)
                 fun addAction(text: String, action: () -> Unit) {
                     addView(button(text, action), LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
                 }
-                addAction("稍后") { dismissResult() }
-                addAction("修改") { showEditor(candidate) }
-                addAction(if (needsReview) "核对入账" else "确认入账") {
-                    if (needsReview) showEditor(candidate)
-                    else { setBusy(true); onConfirm(candidate) }
+                addAction("取消") { dismissResult() }
+                if (needsTimeCompletion) {
+                    addAction("补全时间后入账") { showEditor(candidate) }
+                } else {
+                    addAction("修改") { showEditor(candidate) }
+                    addAction(when {
+                        candidate.duplicateOf != null -> "重复入账"
+                        candidate.kind != "payment" -> "核对入账"
+                        else -> "确认入账"
+                    }) {
+                        setBusy(true); onConfirm(candidate)
+                    }
                 }
             })
         }

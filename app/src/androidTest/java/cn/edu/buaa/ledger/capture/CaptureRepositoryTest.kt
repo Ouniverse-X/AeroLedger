@@ -27,8 +27,8 @@ class CaptureRepositoryTest {
         captures = CaptureRepository(LedgerRepository(context, db))
     }
     @After fun close() { db.close() }
-    private fun input(key: String, trade: String = "", source: String = "notification") = PaymentInput(
-        "com.tencent.mm", source, key, "微信支付", "支付成功\n付款金额：32.00元\n商户：麦当劳" +
+    private fun input(key: String, trade: String = "", source: String = "accessibility") = PaymentInput(
+        "com.tencent.mm", source, key, "支付成功\n付款金额：32.00元\n商户：麦当劳" +
             if (trade.isEmpty()) "" else "\n交易单号：$trade", now)
     private fun entry(id: String) = TransactionEntity(id, "expense", 3200, LocalDate.now().toEpochDay(), "food", "麦当劳")
 
@@ -61,7 +61,7 @@ class CaptureRepositoryTest {
     }
     @Test fun possibleCrossPlatformPaymentIsFlaggedAndKept() = runBlocking {
         captures.collect(input("wechat"))
-        captures.collect(input("bank").copy(packageName = "com.icbc", title = "交易提醒"))
+        captures.collect(input("alipay").copy(packageName = "com.eg.android.AlipayGphone"))
         val list = db.capture().observePending().first()
         assertEquals(2, list.size)
         assertNotNull(list.firstOrNull { it.duplicateOf != null })
@@ -72,9 +72,9 @@ class CaptureRepositoryTest {
         assertEquals("transaction:manual", db.capture().observePending().first().single().duplicateOf)
         assertEquals("manual", db.ledger().transactions().single().sourceType)
     }
-    @Test fun sameTradeAcrossChannelsIsMerged() = runBlocking {
-        captures.collect(input("notification", "1234567890123456"))
-        assertFalse(captures.collect(input("page", "1234567890123456", "accessibility")))
+    @Test fun sameTradeAcrossPageTextAndOcrIsMerged() = runBlocking {
+        captures.collect(input("page", "1234567890123456", "accessibility"))
+        assertFalse(captures.collect(input("ocr", "1234567890123456", "ocr")))
         assertEquals(1, db.capture().observePending().first().size)
     }
     @Test fun sameTradeCanEnrichPendingMerchantAndTime() = runBlocking {

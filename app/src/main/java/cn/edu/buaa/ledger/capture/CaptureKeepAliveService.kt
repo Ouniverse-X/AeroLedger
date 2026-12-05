@@ -27,7 +27,6 @@ class CaptureKeepAliveService : Service() {
             ServiceCompat.startForeground(this, CaptureStatusNotifications.ID, notification,
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
             CaptureRuntime.foregroundConnection(true)
-            runtime.requestReconnect()
         } catch (_: RuntimeException) {
             runtime.preferences.diagnostic = "系统暂未允许常驻服务，请打开自动记账页面重新开启。"
             stopSelf()
@@ -56,7 +55,6 @@ class CaptureRestoreReceiver : BroadcastReceiver() {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) return
         val runtime = (context.applicationContext as LedgerApp).capture
         if (!runtime.preferences.enabled) return
-        runtime.requestReconnect()
         if (runtime.preferences.keepAlive) CaptureKeepAliveService.start(context)
     }
 }

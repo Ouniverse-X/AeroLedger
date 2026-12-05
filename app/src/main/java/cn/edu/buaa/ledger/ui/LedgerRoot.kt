@@ -37,7 +37,6 @@ import androidx.lifecycle.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.edu.buaa.ledger.capture.CaptureSettingsScreen
-import cn.edu.buaa.ledger.capture.CaptureInboxScreen
 import cn.edu.buaa.ledger.recognition.ImageEntry
 import cn.edu.buaa.ledger.recognition.RecognitionViewModel
 import cn.edu.buaa.ledger.*
@@ -52,10 +51,11 @@ import java.nio.charset.StandardCharsets
 import java.time.*
 
 private enum class Destination(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    HOME("首页", Icons.Outlined.Home),
     BILLS("账单", Icons.Outlined.ReceiptLong),
     STATISTICS("统计", Icons.Outlined.DonutLarge),
     PLANS("计划", Icons.Outlined.EventNote),
-    SETTINGS("设置", Icons.Outlined.Settings)
+    SETTINGS("我的", Icons.Outlined.PersonOutline)
 }
 
 private const val RECORD_PAGE = "记账"
@@ -73,36 +73,34 @@ private const val ADD_PAYMENT_PLAN = "添加缴费计划"
 private const val PLAN_DETAILS_PREFIX = "plan:"
 private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
 
-@Composable private fun LedgerBottomBar(selected: Destination, ready: Boolean, onSelect: (Destination)->Unit, onRecord: ()->Unit) {
-    Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.matchParentSize().padding(top=18.dp).background(MaterialTheme.colorScheme.surface))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(98.dp),verticalAlignment=Alignment.Bottom) {
-            for(position in 0..4) {
-                if(position==2) {
-                    Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
-                        Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.surface, CircleShape).padding(4.dp)) {
-                            FilledIconButton(onClick=onRecord,enabled=ready,
-                                modifier=Modifier.fillMaxSize().testTag("primary-add").semantics {contentDescription="记账"}) {
-                                Icon(Icons.Outlined.Add,null,Modifier.size(28.dp))
-                            }
-                        }
-                        Text("记账",Modifier.align(Alignment.BottomCenter).padding(bottom=16.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-                    }
-                } else {
-                    val destination=Destination.entries[if(position<2)position else position-1]
-                    NavigationBarItem(selected=selected==destination,onClick={onSelect(destination)},
-                        modifier=Modifier.height(80.dp).testTag("nav-${destination.name}"),
-                        icon={Icon(destination.icon,null)},label={Text(destination.title)},
-                        colors=NavigationBarItemDefaults.colors(selectedIconColor=MaterialTheme.colorScheme.primary,selectedTextColor=MaterialTheme.colorScheme.primary,
-                            indicatorColor=MaterialTheme.colorScheme.primaryContainer))
-                }
-            }
+@Composable private fun LedgerBottomBar(selected: Destination, onSelect: (Destination)->Unit) {
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        windowInsets = WindowInsets.navigationBars
+    ) {
+        Destination.entries.forEach { destination ->
+            NavigationBarItem(
+                selected = selected == destination,
+                onClick = { onSelect(destination) },
+                modifier = Modifier.testTag("nav-" + destination.name),
+                alwaysShowLabel = true,
+                icon = { Icon(destination.icon, null) },
+                label = { Text(destination.title) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,quickRequest:Pair<String, Long>?,clearQuick:()->Unit,onSystemBars:(Boolean, Boolean)->Unit) {
+@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,quickRequest:Pair<String, Long>?,clearQuick:()->Unit,startupOverlayVisible:Boolean,onSystemBars:(Boolean, Boolean)->Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val appearance by vm.appearanceSettings.collectAsStateWithLifecycle()
     val settings = appearance ?: return
@@ -176,11 +174,9 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
             else -> null
         }
     }
-    val captureCount by vm.captureCount.collectAsStateWithLifecycle()
-    val captureCandidateId by vm.captureCandidateId.collectAsStateWithLifecycle()
     val captureRequest by vm.openCapture.collectAsStateWithLifecycle()
     LaunchedEffect(captureRequest) {
-        if (captureRequest) { settingsPage = "待确认账单"; vm.openCapture.value = false }
+        if (captureRequest) { settingsPage = "自动记账"; vm.openCapture.value = false }
     }
     BackHandler(settingsPage != null) { backPage() }
     val startupError by vm.startupError.collectAsStateWithLifecycle()
@@ -188,10 +184,11 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val importOutcome by vm.importOutcome.collectAsStateWithLifecycle()
     val dark=theme=="dark"||theme=="system"&&isSystemInDarkTheme()
     val showingReviewStory = settingsPage == MONTH_REVIEW_CONTENT || settingsPage == YEAR_REVIEW_CONTENT
-    LaunchedEffect(dark, showingReviewStory) {
-        onSystemBars(if (showingReviewStory) !dark else dark, !dark)
+    LaunchedEffect(dark, showingReviewStory, startupOverlayVisible) {
+        if (startupOverlayVisible) onSystemBars(false, false)
+        else onSystemBars(if (showingReviewStory) !dark else dark, !dark)
     }
-    var tab by rememberSaveable {mutableStateOf(Destination.BILLS)}
+    var tab by rememberSaveable {mutableStateOf(Destination.HOME)}
     var filter by remember { mutableStateOf(vm.billsFilter.copy(day = null)) }
     var statisticsFilter by remember { mutableStateOf(FilterSpec(vm.statisticsFilter.month)) }
     fun change(next: FilterSpec) { filter = next.copy(day = null); vm.billsFilter = filter }
@@ -347,17 +344,33 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                                 }
                                 Icon(Icons.Outlined.ArrowBack, label)
                             }
+                            else if (settingsPage == null) {
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(cn.edu.buaa.ledger.R.drawable.aeroledger_paper_plane),
+                                    contentDescription = "航小账",
+                                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(24.dp),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                                )
+                            }
                             val title = when {
                                 settingsPage?.startsWith(PLAN_DETAILS_PREFIX) == true -> "计划详情"
                                 settingsPage?.startsWith(EDIT_ENTRY_PREFIX) == true -> "编辑账目"
                                 else -> settingsPage ?: tab.title
                             }
-                            Text(title,style=MaterialTheme.typography.titleLarge)
+                            if (settingsPage == null && tab == Destination.HOME) {
+                                Row(Modifier.align(Alignment.CenterStart).padding(start = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("航小账", style = MaterialTheme.typography.titleLarge)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("AeroLedger", style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .86f))
+                                }
+                            } else Text(title,style=MaterialTheme.typography.titleLarge)
                         }
                     }
                 }
             },
-            bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,data.ready,{tab=it},{ openRecord() })},
+            bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,{tab=it})},
             snackbarHost = {
                 SnackbarHost(snack) { data ->
                     if (data.visuals.message == PLAN_NOTIFICATIONS_ENABLED) {
@@ -366,8 +379,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                 }
             }
         ) {padding->
-            // Let page content extend behind the raised button instead of reserving a blank strip.
-            val contentBottom=(padding.calculateBottomPadding()-if(landscape||settingsPage!=null)0.dp else 18.dp).coerceAtLeast(0.dp)
+            val contentBottom = padding.calculateBottomPadding()
             Row(Modifier.padding(start=padding.calculateStartPadding(LocalLayoutDirection.current),
                 end=padding.calculateEndPadding(LocalLayoutDirection.current),
                 top=if (showingReviewStory) 0.dp else padding.calculateTopPadding(),
@@ -410,8 +422,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     startupError!=null->Column(Modifier.padding(20.dp)){EmptyState("暂时无法打开账本",startupError!!,"重试",vm::load,Icons.Outlined.ErrorOutline)}
                     page=="外观"->AppearanceScreen(theme,themeColor,vm::changeTheme,vm::changeThemeColor)
                     page=="管理权限"->PermissionsScreen(::notifyPermission) { settingsPage = "自动记账" }
-                    page=="自动记账"->CaptureSettingsScreen { settingsPage = "待确认账单" }
-                    page=="待确认账单"->CaptureInboxScreen({ settingsPage = "自动记账" }, requestedId = captureCandidateId, onRequestHandled = { vm.captureCandidateId.value = null })
+                    page=="自动记账"->CaptureSettingsScreen()
                     page=="关于"->AboutScreen(
                         onPrivacy = { settingsPage = "数据与隐私" },
                         onHelp = { settingsPage = "使用帮助" },
@@ -441,6 +452,16 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     page=="预览账目"->ExportPreviewScreen(vm.exportPreview)
                     page=="导入账目"->ImportFileScreen(preview,busy,{
                         importFile.launch(arrayOf("*/*"))
+                    },{
+                        vm.task {
+                            val csv=withContext(Dispatchers.IO) {
+                                context.assets.open("demo-ledger.csv").bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+                            }
+                            val sample=withContext(Dispatchers.IO) {
+                                vm.repository.previewCsv(csv,"测试样例账单_2026-09-01至2026-12-05.csv")
+                            }
+                            vm.importPreview.value=sample
+                        }
                     },{settingsPage="无法导入的账目"},{settingsPage="跳过的账目"}) {
                         preview?.let { selected -> vm.task {
                             val outcome=vm.repository.commitImport(selected)
@@ -457,7 +478,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         vm.importPreview.value = null
                         settingsPage = "导入账目"
                     }) { openBillDetails(null) }
-                    page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"},{settingsPage="自动记账"},captureCount) {
+                    page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"},{settingsPage="自动记账"}) {
                         val manager = android.appwidget.AppWidgetManager.getInstance(context)
                         val provider = android.content.ComponentName(context, cn.edu.buaa.ledger.widget.QuickEntryWidget::class.java)
                         val requested = runCatching {
@@ -466,6 +487,10 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         if (!requested) vm.messages.tryEmit("长按桌面空白处，在小组件中添加航小账")
                     }
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
+                    tab==Destination.HOME->pageStateHolder.SaveableStateProvider(Destination.HOME.name) {
+                        HomeScreen(data, ::openRecord, { tab = Destination.BILLS }, { tab = Destination.STATISTICS },
+                            { tab = Destination.PLANS }, { settingsPage = BUDGET_PAGE }, ::openEntry)
+                    }
                     page == RECORD_PAGE -> RecordPage(rawText, { rawText = it }, busy,
                         EntryDates.defaultDate(filter, today), ::saveNewEntry, ::closeLedgerPage, recognition, quickCategory) {
                         keyboard?.hide()
@@ -593,14 +618,38 @@ private fun RecordPage(
     }
 }
 
-@Composable private fun SettingsScreen(onAppearance:()->Unit,onPermissions:()->Unit,onCsv:()->Unit,onAbout:()->Unit,onCapture:()->Unit,captureCount:Int,onWidget:()->Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        Panel { SettingsAction(Icons.Outlined.Palette,"外观",onAppearance) }
-        Panel { SettingsAction(Icons.Outlined.ReceiptLong,"自动记账与待确认账单" + if (captureCount > 0) "（$captureCount）" else "",onCapture) }
-        Panel { SettingsAction(Icons.Outlined.AdminPanelSettings,"管理权限",onPermissions) }
-        Panel { SettingsAction(Icons.Outlined.ImportExport,"数据导入与导出",onCsv) }
-        Panel { SettingsAction(Icons.Outlined.Widgets,"添加桌面快捷记账",onWidget) }
-        Panel { SettingsAction(Icons.Outlined.Info,"关于",onAbout) }
+@Composable private fun SettingsScreen(onAppearance:()->Unit,onPermissions:()->Unit,onCsv:()->Unit,onAbout:()->Unit,onCapture:()->Unit,onWidget:()->Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Surface(shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.primaryContainer) {
+            Row(Modifier.fillMaxWidth().heightIn(min=112.dp).padding(start=18.dp,end=10.dp,top=14.dp,bottom=14.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    Text("航小账",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
+                    Text("AeroLedger",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                    Text("让每一笔收支都清晰可见",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(cn.edu.buaa.ledger.R.drawable.aeroledger_home_plane),
+                    contentDescription=null,
+                    modifier=Modifier.size(width=124.dp,height=86.dp),
+                    contentScale=androidx.compose.ui.layout.ContentScale.Fit
+                )
+            }
+        }
+        Panel {
+            SettingsAction(Icons.Outlined.Palette,"外观",onAppearance)
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
+            SettingsAction(Icons.Outlined.ReceiptLong,"自动记账",onCapture)
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
+            SettingsAction(Icons.Outlined.AdminPanelSettings,"管理权限",onPermissions)
+        }
+        Panel {
+            SettingsAction(Icons.Outlined.ImportExport,"数据导入与导出",onCsv)
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
+            SettingsAction(Icons.Outlined.Widgets,"添加桌面快捷记账",onWidget)
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
+            SettingsAction(Icons.Outlined.Info,"关于",onAbout)
+        }
     }
 }
 
@@ -646,7 +695,11 @@ private fun RecordPage(
 }
 
 @Composable private fun SettingsAction(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,action:()->Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick=action).padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Icon(icon,null,tint=MaterialTheme.colorScheme.primary);Text(title,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge);Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().clickable(onClick=action).padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
+            Icon(icon,null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.primary)
+        }
+        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+        Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

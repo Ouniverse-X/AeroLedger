@@ -7,6 +7,7 @@ import cn.edu.buaa.ledger.domain.EntryDraft
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Entity(tableName = "capture_candidates", indices = [Index(value = ["tradeKey"], unique = true), Index("status"), Index("occurredAt")])
@@ -18,12 +19,13 @@ data class CaptureCandidate(
     val status: String = "pending", val transactionId: String? = null
 ) {
     fun draft(): EntryDraft {
-        val date = Instant.ofEpochMilli(occurredAt).atZone(ZoneId.systemDefault())
-        return EntryDraft(id = id, amount = LedgerRules.money(amountCents), date = date.toLocalDate().toString(),
+        val transactionDate = if (exactTime) Instant.ofEpochMilli(occurredAt).atZone(ZoneId.systemDefault()) else null
+        return EntryDraft(id = id, amount = LedgerRules.money(amountCents), date = transactionDate?.toLocalDate()?.toString().orEmpty(),
             type = type, category = category, note = merchant, source = "auto_$source",
-            sourceText = "$platform · ${if (source == "notification") "通知" else if (source == "ocr") "页面识图" else "页面文字"}",
-            transactionTime = date.toLocalTime().withSecond(0).withNano(0).toString(), transactionZone = date.zone.id,
-            prompts = warnings.lines() + if (duplicateOf != null) listOf("疑似与另一笔记录重复，请核对；相同金额不会被直接丢弃。") else emptyList())
+            sourceText = "$platform · ${if (source == "ocr") "页面识图" else "页面文字"}",
+            transactionTime = transactionDate?.toLocalTime()?.withSecond(0)?.withNano(0)?.toString().orEmpty(),
+            transactionZone = transactionDate?.zone?.id.orEmpty(),
+            prompts = warnings.lines() + if (duplicateOf != null) listOf("发现相似账目；仍可重复入账。") else emptyList())
     }
 }
 
@@ -48,6 +50,42 @@ interface CaptureDao {
 class CaptureRepository(private val ledger: LedgerRepository) {
     private val db = ledger.database
     val dao = db.capture()
+
+    /** Builds an in-memory review item; page recognition does not create a pending database row. */
+    suspend fun preview(input: PaymentInput): CaptureCandidate? {
+        val parsed = PaymentParser.parse(input) ?: return null
+        val tradeKey = parsed.tradeId.takeIf(String::isNotEmpty)?.let {
+            fingerprint(input.packageName + ":" + parsed.kind + ":" + it)
+        }
+        val day = Instant.ofEpochMilli(parsed.occurredAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        val minute = Instant.ofEpochMilli(parsed.occurredAt).truncatedTo(ChronoUnit.MINUTES)
+        val saved = if (parsed.exactTime) ledger.dao.nearbySavedAmount(parsed.amountCents, day - 1, day + 1).firstOrNull { entry ->
+            if (entry.transactionTime.isBlank()) return@firstOrNull false
+            val savedTime = runCatching {
+                java.time.LocalDate.ofEpochDay(entry.dateEpochDay).atTime(java.time.LocalTime.parse(entry.transactionTime))
+                    .atZone(ZoneId.of(entry.transactionZone.ifBlank { ZoneId.systemDefault().id })).toInstant()
+            }.getOrNull() ?: return@firstOrNull false
+            savedTime.truncatedTo(ChronoUnit.MINUTES) == minute
+        } else null
+        // Every separate review can be confirmed as its own ledger entry, even when it
+        // describes the same payment page as an earlier review.
+        val id = "preview-${UUID.randomUUID()}"
+        return CaptureCandidate(
+            id, parsed.platform, input.packageName, input.source, parsed.amountCents, parsed.type, parsed.kind,
+            parsed.merchant, parsed.occurredAt, input.capturedAt, parsed.exactTime, parsed.category, tradeKey,
+            parsed.warnings,
+            saved?.let { "transaction:${it.id}" }
+        )
+    }
+
+    suspend fun confirmDirect(candidate: CaptureCandidate, entry: TransactionEntity): String = db.withTransaction {
+        val transactionId = "capture-${candidate.id}"
+        if (ledger.dao.transaction(transactionId) != null) return@withTransaction transactionId
+        val next = entry.copy(id = transactionId, sourceType = "auto_${candidate.source}", sourceText = candidate.draft().sourceText)
+        LedgerRules.validate(next.toEntry())
+        check(ledger.dao.insertTransaction(next) != -1L) { "账目保存失败，请重试。" }
+        transactionId
+    }
 
     suspend fun collect(input: PaymentInput): Boolean {
         val parsed = PaymentParser.parse(input) ?: return false
@@ -119,7 +157,8 @@ class CaptureRepository(private val ledger: LedgerRepository) {
                         java.time.LocalDate.ofEpochDay(entry.dateEpochDay).atTime(java.time.LocalTime.parse(entry.transactionTime))
                             .atZone(ZoneId.of(entry.transactionZone.ifBlank { ZoneId.systemDefault().id })).toInstant().toEpochMilli()
                 }.getOrDefault(entry.createdAt)
-                !entry.sourceType.startsWith("auto_") && kotlin.math.abs(time - parsed.occurredAt) <= 120_000
+                (parsed.merchant.isBlank() || entry.note.isBlank() || entry.note.equals(parsed.merchant, ignoreCase = true)) &&
+                    kotlin.math.abs(time - parsed.occurredAt) <= 120_000
             } else null
             val item = CaptureCandidate(UUID.randomUUID().toString(), parsed.platform, input.packageName, input.source,
                 parsed.amountCents, parsed.type, parsed.kind, parsed.merchant, parsed.occurredAt, input.capturedAt,

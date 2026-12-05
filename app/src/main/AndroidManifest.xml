@@ -22,10 +22,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name=".capture.PaymentNotificationService" android:exported="false"
-            android:label="航小账 · 支付通知识别" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
-        </service>
         <service android:name=".capture.PaymentAccessibilityService" android:exported="true"
             android:label="@string/capture_accessibility_label" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
@@ -33,7 +29,7 @@
         </service>
         <service android:name=".capture.CaptureKeepAliveService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled local payment notification and accessibility capture status, with a persistent stop action" />
+                android:value="User-enabled local accessibility page capture status, with a persistent stop action" />
         </service>
         <receiver android:name=".capture.CaptureRestoreReceiver" android:exported="true">
             <intent-filter>

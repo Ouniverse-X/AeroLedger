@@ -23,7 +23,6 @@ class MainActivity : ComponentActivity() {
 
     private fun receiveQuickEntry(intent: Intent) {
         if (intent.getBooleanExtra("open_capture", false)) {
-            model.captureCandidateId.value = intent.getStringExtra("capture_candidate")?.takeIf { it.length <= 80 }
             model.openCapture.value = true
         }
         QuickEntry.normalize(intent.getStringExtra(QuickEntry.EXTRA))?.let {
@@ -46,23 +45,22 @@ class MainActivity : ComponentActivity() {
         firstActivity = false
 
         setContent {
-            val appearance by model.appearanceSettings.collectAsStateWithLifecycle()
+            val ledgerData by model.data.collectAsStateWithLifecycle()
             var showingStartup by remember { mutableStateOf(playStartup) }
             LaunchedEffect(openedPlan, quickRequest) {
                 if (openedPlan != null || quickRequest != null) showingStartup = false
             }
             BackHandler(showingStartup) { showingStartup = false }
             Box {
-                LedgerRoot(model, openedPlan, { openedPlan = null }, quickRequest, { quickRequest = null }) { lightStatusBar, lightNavigationBar ->
+                LedgerRoot(model, openedPlan, { openedPlan = null }, quickRequest, { quickRequest = null }, showingStartup) { lightStatusBar, lightNavigationBar ->
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = lightStatusBar
                         isAppearanceLightNavigationBars = lightNavigationBar
                     }
                 }
                 if (showingStartup) {
-                    val settings = appearance
-                    LedgerTheme(settings?.mode ?: "system", settings?.color ?: "blue") {
-                        StartupAnimation(ready = settings != null) { showingStartup = false }
+                    LedgerTheme("dark", "blue") {
+                        SemesterReportIntro(ledgerData) { showingStartup = false }
                     }
                 }
             }

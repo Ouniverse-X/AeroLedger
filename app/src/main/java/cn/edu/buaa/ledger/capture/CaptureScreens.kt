@@ -42,7 +42,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun CaptureSettingsScreen(onInbox: () -> Unit) {
+fun CaptureSettingsScreen() {
     val context = LocalContext.current
     val runtime = (context.applicationContext as LedgerApp).capture
     val prefs = runtime.preferences
@@ -50,7 +50,6 @@ fun CaptureSettingsScreen(onInbox: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     var consent by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val connected by CaptureRuntime.notificationConnected.collectAsStateWithLifecycle()
     val pagesConnected by CaptureRuntime.pageConnected.collectAsStateWithLifecycle()
     val foreground by CaptureRuntime.foregroundRunning.collectAsStateWithLifecycle()
     val pageState by runtime.pageStatus.collectAsStateWithLifecycle()
@@ -72,21 +71,19 @@ fun CaptureSettingsScreen(onInbox: () -> Unit) {
         if (allowed) startKeepAlive() else error = "常驻运行需要可见通知，请允许通知后重试。"
     }
     // Read current system grants again when returning from Settings; grants and connections differ.
-    val granted = remember(revision) { CaptureRuntime.notificationAccess(context) }
     val pageGranted = remember(revision) { CaptureRuntime.accessibilityAccess(context) }
     val diagnostic = remember(revision) { prefs.diagnostic }
     val enabled = remember(revision) { prefs.enabled }
     val packages = remember(revision) { prefs.packages }
     if (consent != null) AlertDialog(
         onDismissRequest = { consent = null },
-        title = { Text(when (consent) { "enabled" -> "开启自动记账？"; "pages" -> "开启账单页面识别？"; else -> "开启离线截图识别？" }) },
+        title = { Text(if (consent == "enabled") "开启自动记账？" else "开启账单页面识别？") },
         text = { Text(when (consent) {
             "enabled" -> "本机读取所选支付应用的账单，识别后由你核对入账。还需开启页面识别和无障碍权限。"
-            "pages" -> "只读取所选支付应用的账单页面，不会操作支付。悬浮图标单击读取当前页，双击开关页面识别。"
-            else -> "页面文字不足时，使用本机 OCR 临时识别截图；不保存、不上传。"
+            else -> "只读取所选支付应用里已完成的账单页面，不会操作支付。悬浮图标单击读取当前页，双击开关页面识别。"
         }) },
         confirmButton = { TextButton({
-            when (consent) { "enabled" -> { prefs.enabled = true; runtime.requestReconnect() }; "pages" -> prefs.pages = true; else -> prefs.ocr = true }
+            when (consent) { "enabled" -> prefs.enabled = true; "pages" -> prefs.pages = true }
             consent = null; refresh()
         }) { Text("开启") } },
         dismissButton = { TextButton({ consent = null }) { Text("取消") } }
@@ -101,8 +98,6 @@ fun CaptureSettingsScreen(onInbox: () -> Unit) {
                 context.stopService(Intent(context, CaptureKeepAliveService::class.java)); refresh()
             }
         }
-        FilledTonalButton(onClick = onInbox, modifier = Modifier.fillMaxWidth()) { Text("查看待确认账单") }
-        HorizontalDivider()
         CaptureToggle("账单页面识别", prefs.pages, enabled) { value ->
             if (value) consent = "pages" else { prefs.pages = false; refresh() }
         }
@@ -120,35 +115,25 @@ fun CaptureSettingsScreen(onInbox: () -> Unit) {
         if (pageState.lastReadAt > 0) Text("最近读取：${displayTime(pageState.lastReadAt)}", style = MaterialTheme.typography.bodySmall)
         OutlinedButton({ open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("无障碍设置") }
         TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "收起更多设置" else "更多设置") }
+        if (Build.VERSION.SDK_INT >= 30) {
+            CaptureToggle("文字不足时使用本机 OCR", prefs.ocr, enabled && prefs.pages) { value ->
+                prefs.ocr = value
+                refresh()
+            }
+        }
         if (showAdvanced) {
             HorizontalDivider()
-            Text("识别选项", style = MaterialTheme.typography.titleMedium)
-            if (Build.VERSION.SDK_INT >= 30) {
-                CaptureToggle("文字不足时使用本机 OCR", prefs.ocr, enabled && prefs.pages) { value ->
-                    if (value) consent = "ocr" else { prefs.ocr = false; refresh() }
-                }
-            }
             Text("识别应用", style = MaterialTheme.typography.titleMedium)
-            PaymentApps.names.forEach { (pkg, label) ->
+            PaymentApps.pagePackages.forEach { pkg ->
+                val label = PaymentApps.names.getValue(pkg)
                 CaptureToggle(label, pkg in packages, enabled) { checked ->
                     prefs.packages = if (checked) packages + pkg else packages - pkg; refresh()
                 }
             }
-            Text("银行仅识别明确的人民币收支通知。", style = MaterialTheme.typography.bodySmall)
-            HorizontalDivider()
-            Text("付款通知（可选）", style = MaterialTheme.typography.titleMedium)
-            CaptureToggle("读取付款通知", prefs.notifications, enabled) { value ->
-                prefs.notifications = value
-                if (value) runtime.requestReconnect()
-                refresh()
-            }
-            Text("权限：${if (granted) "已授权" else "未授权"} · 服务：${if (connected) "已连接" else "未连接"}", style = MaterialTheme.typography.bodySmall)
-            if (!granted) OutlinedButton({ open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text("授权通知读取") }
-            else if (!connected) OutlinedButton({ runtime.requestReconnect(); refresh() }, enabled = enabled) { Text("恢复通知读取") }
             HorizontalDivider()
             Text("后台运行", style = MaterialTheme.typography.titleMedium)
             val canNotify = remember(revision) { androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() }
-            CaptureToggle("显示常驻运行通知", prefs.keepAlive, enabled) { value ->
+            CaptureToggle("显示常驻服务状态通知", prefs.keepAlive, enabled) { value ->
                 if (value) {
                     if (Build.VERSION.SDK_INT >= 33 && !canNotify) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else startKeepAlive()
@@ -244,8 +229,8 @@ fun CaptureInboxScreen(onSettings: () -> Unit, model: CaptureViewModel = viewMod
                         Text("${candidate.platform} · ${if (candidate.type == "income") "收入" else "支出"}")
                         Text("¥${LedgerRules.money(candidate.amountCents)}", style = MaterialTheme.typography.headlineSmall)
                         Text(candidate.merchant.ifEmpty { "商户待补充" })
-                        Text(displayTime(candidate.occurredAt))
-                        Text(when (candidate.source) { "notification" -> "支付通知"; "ocr" -> "离线页面识图"; else -> "支付页面文字" })
+                        Text(if (candidate.exactTime) displayTime(candidate.occurredAt) else "交易时间待识别")
+                        Text(if (candidate.source == "ocr") "离线页面识图" else "支付页面文字")
                         if (candidate.duplicateOf != null) Text("疑似重复：请与相邻账单核对，同一笔可忽略。", color = MaterialTheme.colorScheme.error)
                         if (candidate.kind != "payment") Text(if (candidate.kind == "refund") "退款，请核对原支出" else "转账／红包／还款等，请核对是否实际收支")
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
