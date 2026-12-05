@@ -2,13 +2,11 @@
 
 面向校园生活的离线 Android 记账本。记下日常收支，查看每月预算和消费趋势，也可以用账单图片辅助录入。账本保存在手机上，无需注册。
 
-**[下载 v1.0.2 APK](https://github.com/Ouniverse-X/AeroLedger/releases/download/v1.0.2/AeroLedger-v1.0.2.apk)** · [发布记录](https://github.com/Ouniverse-X/AeroLedger/releases)
+**[下载 v1.0.3 APK](https://github.com/Ouniverse-X/AeroLedger/releases/download/v1.0.3/AeroLedger-v1.0.3.apk)** · [发布记录](https://github.com/Ouniverse-X/AeroLedger/releases)
 
-支持 **Android 8.0 及以上**。将 APK 下载到手机后打开，按系统提示完成安装。v1.0.2 沿用 v1.0.1 课程包的签名，可覆盖升级。换机或改装其他签名的版本前，请先导出账目。曾安装本地 v1.2.7 的用户应保留原应用，避免因降级而卸载。
+支持 **Android 8.0 及以上**。将 APK 下载到手机后打开，按系统提示完成安装。v1.0.3 沿用 v1.0.2 课程包的签名，可以覆盖升级。换机或改装其他签名的版本前，请先导出账目。曾安装本地 v1.2.7 的用户应保留原应用，避免因降级而卸载。
 
 ## 日常使用
-
-以下功能以当前源码为准。桌面快捷记账、备注搜索、手动草稿和七天额度参考属于 v1.0.2 发布后的源码更新。
 
 | 入口 | 可以做什么 |
 | --- | --- |
@@ -18,7 +16,7 @@
 | **计划** | 管理待缴项目，分别设置到期日与提醒时间。完成计划后，实际支出可另行记账。 |
 | **设置** | 选择六种主题色和浅深模式，添加桌面快捷记账组件、查看使用帮助与只读校园示例、管理通知权限，预览并导入或导出 CSV。 |
 
-当前月设置预算后，在预算详情可查看未来最多七天的参考额度。桌面组件提供餐饮、交通、学习和通用入口，点击后仍须确认保存。
+当前月设置预算后，在预算详情可查看未来最多七天的参考额度。打开「设置 → 添加桌面快捷记账」，或长按手机桌面空白处，在小组件列表找到「航小账 · 快捷记账」。组件提供通用、餐饮、交通和学习入口，确认保存后才入账。已有手动草稿时优先恢复草稿。
 
 图片记账适合一张图只包含一笔交易。识别后可以查看原图，核对金额、日期和分类，再保存。遇到多笔账单请先裁剪或重选。识别在本机完成。
 
@@ -41,3 +39,5 @@ Windows 使用 `gradlew.bat :app:assembleDebug`。产物位于 `app/build/output
 - `releases/` 保存已发布的课程安装包。
 
 项目独立实现，参考了 MoneyBook 的离线记账结构和 AutoAccounting 的账单处理思路。[MoneyBook](https://github.com/AndersOnLin4/moneybook) · [AutoAccounting](https://github.com/AutoAccountingOrg/AutoAccounting)
+
+维护约定：功能、使用入口或兼容性变更时，同一提交同步更新 README。发布新版本时，同时更新下载链接与安装说明。
