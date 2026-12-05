@@ -155,7 +155,7 @@ class LedgerRepository(val context: Context, val database: LedgerDatabase) {
         fun create(context: Context): LedgerRepository {
             val app = context.applicationContext
             val db = Room.databaseBuilder(app, LedgerDatabase::class.java, "campus-ledger-v2.db")
-                .addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3, LedgerDatabase.MIGRATION_3_4)
+                .addMigrations(LedgerDatabase.MIGRATION_1_2, LedgerDatabase.MIGRATION_2_3, LedgerDatabase.MIGRATION_3_4, LedgerDatabase.MIGRATION_4_5)
                 .build()
             return LedgerRepository(app, db)
         }

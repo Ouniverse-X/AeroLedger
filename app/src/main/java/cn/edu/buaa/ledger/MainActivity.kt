@@ -22,6 +22,10 @@ class MainActivity : ComponentActivity() {
     private var quickSequence = 0L
 
     private fun receiveQuickEntry(intent: Intent) {
+        if (intent.getBooleanExtra("open_capture", false)) {
+            model.captureCandidateId.value = intent.getStringExtra("capture_candidate")?.takeIf { it.length <= 80 }
+            model.openCapture.value = true
+        }
         QuickEntry.normalize(intent.getStringExtra(QuickEntry.EXTRA))?.let {
             quickRequest = it to ++quickSequence
         }

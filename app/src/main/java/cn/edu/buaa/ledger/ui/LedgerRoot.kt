@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cn.edu.buaa.ledger.capture.CaptureSettingsScreen
+import cn.edu.buaa.ledger.capture.CaptureInboxScreen
 import cn.edu.buaa.ledger.recognition.ImageEntry
 import cn.edu.buaa.ledger.recognition.RecognitionViewModel
 import cn.edu.buaa.ledger.*
@@ -173,6 +175,12 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
             "数据与隐私", "使用帮助", "校园示例" -> "关于"
             else -> null
         }
+    }
+    val captureCount by vm.captureCount.collectAsStateWithLifecycle()
+    val captureCandidateId by vm.captureCandidateId.collectAsStateWithLifecycle()
+    val captureRequest by vm.openCapture.collectAsStateWithLifecycle()
+    LaunchedEffect(captureRequest) {
+        if (captureRequest) { settingsPage = "待确认账单"; vm.openCapture.value = false }
     }
     BackHandler(settingsPage != null) { backPage() }
     val startupError by vm.startupError.collectAsStateWithLifecycle()
@@ -401,7 +409,9 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                 when {
                     startupError!=null->Column(Modifier.padding(20.dp)){EmptyState("暂时无法打开账本",startupError!!,"重试",vm::load,Icons.Outlined.ErrorOutline)}
                     page=="外观"->AppearanceScreen(theme,themeColor,vm::changeTheme,vm::changeThemeColor)
-                    page=="管理权限"->PermissionsScreen(::notifyPermission)
+                    page=="管理权限"->PermissionsScreen(::notifyPermission) { settingsPage = "自动记账" }
+                    page=="自动记账"->CaptureSettingsScreen { settingsPage = "待确认账单" }
+                    page=="待确认账单"->CaptureInboxScreen({ settingsPage = "自动记账" }, requestedId = captureCandidateId, onRequestHandled = { vm.captureCandidateId.value = null })
                     page=="关于"->AboutScreen(
                         onPrivacy = { settingsPage = "数据与隐私" },
                         onHelp = { settingsPage = "使用帮助" },
@@ -447,7 +457,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         vm.importPreview.value = null
                         settingsPage = "导入账目"
                     }) { openBillDetails(null) }
-                    page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"}) {
+                    page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"},{settingsPage="自动记账"},captureCount) {
                         val manager = android.appwidget.AppWidgetManager.getInstance(context)
                         val provider = android.content.ComponentName(context, cn.edu.buaa.ledger.widget.QuickEntryWidget::class.java)
                         val requested = runCatching {
@@ -583,9 +593,10 @@ private fun RecordPage(
     }
 }
 
-@Composable private fun SettingsScreen(onAppearance:()->Unit,onPermissions:()->Unit,onCsv:()->Unit,onAbout:()->Unit,onWidget:()->Unit) {
+@Composable private fun SettingsScreen(onAppearance:()->Unit,onPermissions:()->Unit,onCsv:()->Unit,onAbout:()->Unit,onCapture:()->Unit,captureCount:Int,onWidget:()->Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         Panel { SettingsAction(Icons.Outlined.Palette,"外观",onAppearance) }
+        Panel { SettingsAction(Icons.Outlined.ReceiptLong,"自动记账与待确认账单" + if (captureCount > 0) "（$captureCount）" else "",onCapture) }
         Panel { SettingsAction(Icons.Outlined.AdminPanelSettings,"管理权限",onPermissions) }
         Panel { SettingsAction(Icons.Outlined.ImportExport,"数据导入与导出",onCsv) }
         Panel { SettingsAction(Icons.Outlined.Widgets,"添加桌面快捷记账",onWidget) }
@@ -593,10 +604,11 @@ private fun RecordPage(
     }
 }
 
-@Composable private fun PermissionsScreen(onNotify:()->Unit) {
+@Composable private fun PermissionsScreen(onNotify:()->Unit,onCapture:()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         Panel {
-            SettingsAction(Icons.Outlined.NotificationsNone,"通知权限",onNotify)
+            SettingsAction(Icons.Outlined.NotificationsNone,"发送通知权限",onNotify)
+            SettingsAction(Icons.Outlined.ReceiptLong,"自动记账的通知使用权与无障碍",onCapture)
         }
 
     }

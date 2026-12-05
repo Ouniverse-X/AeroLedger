@@ -23,6 +23,9 @@ class LedgerViewModel(application: Application, private val saved: SavedStateHan
     val data = MutableStateFlow(LedgerData())
     val startupError = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
+    val openCapture = MutableStateFlow(false)
+    val captureCandidateId = MutableStateFlow<String?>(null)
+    val captureCount = MutableStateFlow(0)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     var exportPreview: List<TransactionEntity> = emptyList()
     var pendingExport: String? = null
@@ -56,7 +59,10 @@ class LedgerViewModel(application: Application, private val saved: SavedStateHan
             try {
                 app.ensureInitialized()
                 restoreReminders()
-                repository.data.collect { data.value = it }
+                combine(repository.data, repository.database.capture().observeCount()) { ledger, count ->
+                    captureCount.value = count
+                    ledger
+                }.collect { data.value = it }
             }
             catch (e: Exception) { if(e is CancellationException) throw e; startupError.value = "本地数据暂时无法读取：${e.message}" }
         }

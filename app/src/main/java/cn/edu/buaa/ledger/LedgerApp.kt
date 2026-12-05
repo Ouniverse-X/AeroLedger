@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 
 class LedgerApp : Application() {
     val repository by lazy { LedgerRepository.create(this) }
+    val capture by lazy { cn.edu.buaa.ledger.capture.CaptureRuntime(this) }
     private val initialization = Mutex()
     private var ready = false
     suspend fun ensureInitialized() = initialization.withLock {

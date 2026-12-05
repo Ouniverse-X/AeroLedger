@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_accessibility_label">航小账 · 支付页面识别</string>
+    <string name="capture_accessibility_description">由你主动开启后，仅解析已选择的微信、支付宝、云闪付支付完成页及交易详情。优先读取可见文字，可选使用本机离线截图识别。不会点击、发起支付或上传内容。识别结果需在航小账确认后入账，随时可在自动记账设置中暂停。</string>
+    <string name="capture_invalid_amount">金额无效，请输入正数且最多保留两位小数。</string>
+    <string name="capture_invalid_date">日期格式应为 YYYY-MM-DD，年份需在 1900～2100 年。</string>
+    <string name="capture_invalid_time">请填写有效的 HH:mm 交易时间。</string>
+    <string name="capture_merchant_too_long">商户或备注最多 200 字。</string>
+</resources>

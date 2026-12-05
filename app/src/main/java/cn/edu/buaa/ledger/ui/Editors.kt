@@ -162,8 +162,9 @@ import java.util.UUID
         }
         if (draft != null) {
             RecognitionNotice(
-                "请核对账单",
-                detail = "您选择的图片无法准确识别，请裁剪或重选".takeIf { draft.prompts.isNotEmpty() }
+                if (draft.source.startsWith("auto_")) "请核对自动采集账单" else "请核对账单",
+                detail = if (draft.source.startsWith("auto_")) draft.prompts.joinToString("\n")
+                    else "您选择的图片无法准确识别，请裁剪或重选".takeIf { draft.prompts.isNotEmpty() }
             )
         }
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {

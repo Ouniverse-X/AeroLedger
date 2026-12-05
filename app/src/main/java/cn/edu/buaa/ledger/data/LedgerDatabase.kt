@@ -68,6 +68,8 @@ interface LedgerDao {
     @Query("SELECT * FROM payment_plans ORDER BY dueAt") fun observePlans(): Flow<List<PaymentPlan>>
     @Query("SELECT * FROM monthly_reviews") fun observeReviews(): Flow<List<ReviewEntity>>
     @Query("SELECT * FROM transactions ORDER BY dateEpochDay DESC, transactionTime DESC, createdAt DESC") suspend fun transactions(): List<TransactionEntity>
+    @Query("SELECT * FROM transactions WHERE type=:type AND amountCents=:cents AND dateEpochDay BETWEEN :start AND :end ORDER BY createdAt DESC LIMIT 30")
+    suspend fun nearbySaved(type: String, cents: Long, start: Long, end: Long): List<TransactionEntity>
     @Query("SELECT * FROM transactions WHERE id=:id") suspend fun transaction(id: String): TransactionEntity?
     @Upsert suspend fun saveTransaction(item: TransactionEntity)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertTransaction(item: TransactionEntity): Long
@@ -89,10 +91,27 @@ interface LedgerDao {
 }
 
 @Database(entities = [CategoryEntity::class, TransactionEntity::class, BudgetEntity::class, PaymentPlan::class,
-    ReviewEntity::class, MetaEntity::class, ImportReceipt::class], version = 4, exportSchema = true)
+    ReviewEntity::class, MetaEntity::class, ImportReceipt::class,
+    cn.edu.buaa.ledger.capture.CaptureCandidate::class, cn.edu.buaa.ledger.capture.CaptureReceipt::class], version = 5, exportSchema = true)
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
+    abstract fun capture(): cn.edu.buaa.ledger.capture.CaptureDao
     companion object {
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS capture_candidates (
+                    id TEXT NOT NULL PRIMARY KEY, platform TEXT NOT NULL, packageName TEXT NOT NULL,
+                    source TEXT NOT NULL, amountCents INTEGER NOT NULL, type TEXT NOT NULL, kind TEXT NOT NULL,
+                    merchant TEXT NOT NULL, occurredAt INTEGER NOT NULL, capturedAt INTEGER NOT NULL,
+                    exactTime INTEGER NOT NULL, category TEXT NOT NULL, tradeKey TEXT, warnings TEXT NOT NULL,
+                    duplicateOf TEXT, status TEXT NOT NULL, transactionId TEXT)""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_capture_candidates_tradeKey ON capture_candidates(tradeKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_capture_candidates_status ON capture_candidates(status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_capture_candidates_occurredAt ON capture_candidates(occurredAt)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS capture_receipts (eventKey TEXT NOT NULL PRIMARY KEY, candidateId TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_capture_receipts_candidateId ON capture_receipts(candidateId)")
+            }
+        }
         val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE payment_plans ADD COLUMN reminderAt INTEGER")
