@@ -49,6 +49,19 @@ data class ImportReceipt(val fileHash: String, val ordinal: Int, val transaction
 
 @Dao
 interface LedgerDao {
+    @Query("""
+        SELECT * FROM transactions
+        WHERE dateEpochDay BETWEEN :start AND :end
+          AND (:type IS NULL OR type = :type)
+          AND (:category IS NULL OR categoryCode = :category)
+          AND instr(lower(note), lower(:query)) > 0
+        ORDER BY dateEpochDay DESC, transactionTime DESC, createdAt DESC, id DESC
+        LIMIT :limit
+    """)
+    fun observeBillPage(
+        start: Long, end: Long, type: String?, category: String?, query: String, limit: Int
+    ): Flow<List<TransactionEntity>>
+
     @Query("SELECT * FROM transactions ORDER BY dateEpochDay DESC, transactionTime DESC, createdAt DESC, id DESC")
     fun observeTransactions(): Flow<List<TransactionEntity>>
     @Query("SELECT * FROM monthly_budgets") fun observeBudgets(): Flow<List<BudgetEntity>>

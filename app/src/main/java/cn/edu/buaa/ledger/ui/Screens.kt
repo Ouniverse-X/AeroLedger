@@ -220,7 +220,7 @@ private fun filterCategoryLabel(code: String): String = when (code) {
 }
 
 @Composable fun BillsScreen(data: LedgerData,filter: FilterSpec,change:(FilterSpec)->Unit,onEntry:(TransactionEntity)->Unit,
-    onBudget:()->Unit,onAll: (FilterSpec) -> Unit) {
+    onBudget:()->Unit,onAll: (FilterSpec) -> Unit, onFirstEntry: (() -> Unit)? = null) {
     val today=rememberDeviceDate()
     val currentMonth = YearMonth.from(today)
     val monthTotal = data.monthEntries(filter.month).totals()
@@ -232,6 +232,13 @@ private fun filterCategoryLabel(code: String): String = when (code) {
         showFilter = false
     }
     LazyColumn(modifier=Modifier.testTag("bills-list"),contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        if (data.entries.isEmpty() && onFirstEntry != null) item {
+            Panel {
+                Text("从第一笔开始", style = MaterialTheme.typography.titleMedium)
+                Subtitle("记下一笔校园日常，即可在此查看收支与预算。")
+                TextButton(onFirstEntry) { Text("记第一笔") }
+            }
+        }
         item { MonthPicker(filter, change, today) }
         if (filter.month != currentMonth) item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -262,14 +269,33 @@ fun BillDetailsScreen(
     entries: List<TransactionEntity>,
     filter: FilterSpec?,
     onEntry: (TransactionEntity) -> Unit,
-    allowDayFilter: Boolean = false
+    allowDayFilter: Boolean = false,
+    dao: LedgerDao? = null
 ) {
     val today = rememberDeviceDate()
     var selectedDay by rememberSaveable { mutableStateOf(filter?.day?.toString()) }
     val day = selectedDay?.let(LocalDate::parse)
-    val visibleEntries = if (day == null) entries else entries.filter { it.dateEpochDay == day.toEpochDay() }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    val query = search.trim()
+    val visibleEntries = remember(entries, day, query) {
+        entries.filter { (day == null || it.dateEpochDay == day.toEpochDay()) && it.note.asciiFold().contains(query.asciiFold()) }
+    }
     val context = LocalContext.current
     var limit by rememberSaveable { mutableIntStateOf(50) }
+    val pageFlow = remember(dao, filter, day, query, limit) {
+        if (dao != null && filter != null) dao.observeBillPage(
+            (day ?: filter.month.atDay(1)).toEpochDay(),
+            (day ?: filter.month.atEndOfMonth()).toEpochDay(),
+            filter.type, filter.category, query, limit
+        ) else null
+    }
+    val rows = if (pageFlow == null) visibleEntries.take(limit) else {
+        key(pageFlow) {
+            val page by pageFlow.collectAsState(initial = null)
+            page ?: visibleEntries.take(limit)
+        }
+    }
     val totals = visibleEntries.totals()
     val range = if (filter == null) "本次导入" else listOfNotNull(
         day?.toString() ?: filter.label,
@@ -281,6 +307,21 @@ fun BillDetailsScreen(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        item {
+            TextButton({
+                searchOpen = !searchOpen
+                if (!searchOpen) { search = ""; limit = 50 }
+            }) {
+                Icon(Icons.Outlined.Search, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (searchOpen) "收起搜索" else "搜索备注")
+            }
+            if (searchOpen) OutlinedTextField(
+                search, { search = it.take(200); limit = 50 },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("搜索备注") }, singleLine = true
+            )
+        }
         if (allowDayFilter && filter != null) item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LedgerChip(day == null, { selectedDay = null; limit = 50 }, label = { Text("整月") })
@@ -316,7 +357,7 @@ fun BillDetailsScreen(
                 }
             }
         }
-        billRows(visibleEntries, limit, onEntry) { limit += 50 }
+        billRows(visibleEntries, limit, onEntry, page = rows, onMore = { limit += 50 })
     }
 }
 
@@ -324,6 +365,7 @@ private fun LazyListScope.billRows(
     entries: List<TransactionEntity>,
     limit: Int,
     onEntry: (TransactionEntity) -> Unit,
+    page: List<TransactionEntity>? = null,
     onMore: (() -> Unit)? = null
 ) {
     if (entries.isEmpty()) item { EmptyState("暂无账单", "") }
@@ -331,9 +373,9 @@ private fun LazyListScope.billRows(
     val dateFormat = DateTimeFormatter.ofPattern(
         if (groups.keys.map { LocalDate.ofEpochDay(it).year }.distinct().size > 1) "yyyy 年 M 月 d 日" else "M 月 d 日"
     )
-    entries.take(limit).groupBy { it.dateEpochDay }.forEach { (date, rows) ->
+    (page ?: entries.take(limit)).groupBy { it.dateEpochDay }.forEach { (date, rows) ->
         item(key = "date-$date") {
-            val totals = groups.getValue(date).totals()
+            val totals = groups[date].orEmpty().totals()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(LocalDate.ofEpochDay(date).format(dateFormat), style = MaterialTheme.typography.titleMedium)
@@ -722,3 +764,5 @@ private fun PaymentCard(
 }
 
 private val PlanReminderDateTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+
+private fun String.asciiFold(): String = map { if (it in 'A'..'Z') it.lowercaseChar() else it }.joinToString("")

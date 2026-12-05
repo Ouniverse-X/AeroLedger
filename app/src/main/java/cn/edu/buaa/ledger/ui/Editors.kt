@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import cn.edu.buaa.ledger.ui.theme.LocalThemeColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -46,10 +49,17 @@ import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun EntryEditor(original:TransactionEntity?,defaultDate:LocalDate,busy:Boolean,onSave:(TransactionEntity,()->Unit)->Unit,
-    onClose:()->Unit,onDelete:(String)->Unit,raw:String="",parsed:CampusParser.Result?=null,prefill:PaymentPlan?=null,draft:EntryDraft?=null,onDraftChange:(EntryDraft)->Unit={},page:Boolean=false) {
-    val initial = remember(original, defaultDate, raw, parsed, prefill, draft) {
-        EntryDrafts.create(original, defaultDate, raw, parsed, prefill, draft)
+    onClose:()->Unit,onDelete:(String)->Unit,raw:String="",parsed:CampusParser.Result?=null,prefill:PaymentPlan?=null,draft:EntryDraft?=null,onDraftChange:(EntryDraft)->Unit={},page:Boolean=false,
+    rememberManual:Boolean=false, quickCategory:String?=null) {
+    val context = LocalContext.current
+    val store = remember(context, rememberManual) { if (rememberManual) ManualDraftStore(context) else null }
+    val initial = remember(original, defaultDate, raw, parsed, prefill, draft, quickCategory) {
+        val base = EntryDrafts.create(original, defaultDate, raw, parsed, prefill, draft)
+        store?.read() ?: (if (quickCategory != null) base.copy(category = quickCategory) else base)
     }
+    var clearedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var baseline by rememberSaveable { mutableStateOf(initial) }
+    var restored by rememberSaveable { mutableStateOf(store?.read() != null) }
     // Saveable IDs survive recreation; a different imported candidate gets an isolated form.
     var entryId by rememberSaveable(draft?.id, original?.id) { mutableStateOf(initial.id) }
     var amount by rememberSaveable(draft?.id, original?.id) { mutableStateOf(initial.amount) }
@@ -61,20 +71,40 @@ import java.util.UUID
     var timeError by rememberSaveable { mutableStateOf<String?>(null) }
     var customCategory by rememberSaveable(draft?.id, original?.id) { mutableStateOf(initial.customCategory) }
     var note by rememberSaveable(draft?.id, original?.id) { mutableStateOf(initial.note) }
-    LaunchedEffect(entryId, amount, date, type, category, note, customCategory, transactionTime, transactionZone) {
-        if (draft != null) onDraftChange(draft.copy(amount=amount, date=date, type=type, category=category, note=note, customCategory=if(category in listOf("other", "other_income")) customCategory.trim() else "", transactionTime=transactionTime, transactionZone=transactionZone))
+    val form = initial.copy(
+        id = entryId, amount = amount, date = date, type = type, category = category, note = note,
+        customCategory = if (category in listOf("other", "other_income")) customCategory else "",
+        transactionTime = transactionTime, transactionZone = transactionZone
+    )
+    SideEffect {
+        if (store != null && clearedId != entryId) {
+            if (restored || form.copy(id = baseline.id) != baseline) store.save(form) else store.clear()
+        }
+    }
+    LaunchedEffect(form) {
+        if (draft != null) onDraftChange(form.copy(customCategory = form.customCategory.trim()))
+    }
+    val amountFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var focusNextAmount by remember { mutableStateOf(false) }
+    var templatesOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(focusNextAmount, busy) {
+        if (focusNextAmount && !busy) {
+            amountFocus.requestFocus()
+            keyboard?.show()
+            focusNextAmount = false
+        }
     }
     var amountError by rememberSaveable { mutableStateOf<String?>(null) }
     var dateError by rememberSaveable { mutableStateOf<String?>(null) }
     var keepAdding by rememberSaveable { mutableStateOf(false) }
     var deleteConfirm by remember { mutableStateOf(false) }
-    val context=LocalContext.current
     if(deleteConfirm && original!=null) AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("删除这笔账目？")},text={Text("删除后无法撤销。")},
         confirmButton={TextButton({onDelete(original.id);deleteConfirm=false;onClose()}){Text("删除账目",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton({deleteConfirm=false}){Text("保留")}})
     EditorFrame(if(page) "" else if(original!=null)"编辑账目" else if(parsed!=null || draft!=null)"核对账目" else "记账",
         "",busy,
         if(keepAdding&&original==null&&parsed==null&&draft==null)"保存并继续" else "保存账目",onAction={
-            val cents=try {LedgerRules.parseMoney(amount)} catch(e:IllegalArgumentException){amountError=e.message;return@EditorFrame}
+            val cents=try {LedgerRules.parseMoney(amount)} catch(e:IllegalArgumentException){amountError=e.message;focusNextAmount=true;return@EditorFrame}
             val day=try {LocalDate.parse(date).also {require(it.year in 1900..2100)}} catch(e:Exception){dateError="请选择有效日期，范围为 1900～2100 年";return@EditorFrame}
             if(transactionTime.isNotEmpty() && !Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]").matches(transactionTime)) {
                 timeError="请填写有效的 HH:mm 时间";return@EditorFrame
@@ -85,6 +115,9 @@ import java.util.UUID
                 customCategory=if(category in listOf("other", "other_income")) customCategory.trim() else "",
                 transactionTime=transactionTime,transactionZone=if(transactionTime.isEmpty()) "" else transactionZone)
             onSave(entity) {
+                clearedId = entryId
+                store?.clear()
+                restored = false
                 if (keepAdding && original == null && parsed == null && draft == null) {
                     entryId = UUID.randomUUID().toString()
                     amount = ""
@@ -93,9 +126,40 @@ import java.util.UUID
                     transactionTime = ""
                     transactionZone = ""
                     timeError = null
-                } else onClose()
+                    customCategory = ""
+                    baseline = form.copy(id = entryId, amount = "", note = "", customCategory = "",
+                        transactionTime = "", transactionZone = "")
+                    focusNextAmount = true
+                } else {
+                    keyboard?.hide()
+                    onClose()
+                }
             }
         }, fullPage = page) {
+        if (store != null && (restored || form.copy(id = baseline.id) != baseline)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Subtitle("未保存的账目会保留为草稿", Modifier.weight(1f))
+                TextButton({
+                    store.clear()
+                    restored = false
+                    clearedId = null
+                    val empty = EntryDrafts.create(null, defaultDate)
+                    entryId = empty.id
+                    amount = empty.amount
+                    date = empty.date
+                    type = empty.type
+                    category = quickCategory ?: empty.category
+                    note = ""
+                    customCategory = ""
+                    transactionTime = ""
+                    transactionZone = ""
+                    amountError = null
+                    dateError = null
+                    timeError = null
+                    baseline = empty.copy(category = category)
+                }, enabled = !busy) { Text("放弃草稿") }
+            }
+        }
         if (draft != null) {
             RecognitionNotice(
                 "请核对账单",
@@ -115,9 +179,22 @@ import java.util.UUID
             Subtitle("选择交易金额")
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) { parsed.amounts.forEach { candidate -> LedgerChip(amount==candidate,{amount=candidate;amountError=null},label={Text("¥$candidate")}) } }
         }
-        OutlinedTextField(amount,{amount=it.take(12);amountError=null},Modifier.fillMaxWidth(),label={Text("金额（元）")},
+        OutlinedTextField(amount,{amount=it.take(12);amountError=null},Modifier.fillMaxWidth().focusRequester(amountFocus),label={Text("金额（元）")},
             prefix={Text("¥ ")},textStyle=MaterialTheme.typography.headlineMedium.copy(fontSize=28.sp,lineHeight=36.sp),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
             singleLine=true,isError=amountError!=null,supportingText=amountError?.let { message -> { Text(message) } },shape=RoundedCornerShape(14.dp))
+        if (rememberManual && type == "expense") {
+            TextButton({ templatesOpen = !templatesOpen }, enabled = !busy) {
+                Text(if (templatesOpen) "收起常用模板" else "常用模板")
+            }
+            if (templatesOpen) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("食堂用餐" to "food", "地铁通勤" to "transport", "资料打印" to "study").forEach { (label, code) ->
+                    AssistChip(
+                        onClick = { category = code; if (note.isBlank()) note = label },
+                        label = { Text(label) }, enabled = !busy
+                    )
+                }
+            }
+        }
         Text("选择类别",style=MaterialTheme.typography.titleMedium)
         val categories=campusCategories.filter{it.type==type}
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -202,6 +279,14 @@ import java.util.UUID
                     modifier = Modifier.fillMaxWidth(), color = Color.White,
                     trackColor = Color.White.copy(alpha = .25f)
                 )
+            }
+        }
+        val today = rememberDeviceDate()
+        budgetPace(month, current, expense, today)?.let { pace ->
+            Panel {
+                Text("未来 ${pace.horizonDays} 天预算参考", style = MaterialTheme.typography.titleMedium)
+                Money(pace.horizonCents, Modifier.fillMaxWidth(), size = 24)
+                Subtitle("剩余预算按本月剩余 ${pace.remainingDays} 天均分（含今天）")
             }
         }
         OutlinedTextField(value,{value=it.take(12);error=null},Modifier.fillMaxWidth(),label={Text("预算（元）")},prefix={Text("¥ ")},

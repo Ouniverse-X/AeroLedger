@@ -1,0 +1,9 @@
+<resources>
+    <string name="widget_label">航小账 · 快捷记账</string>
+    <string name="widget_description">从桌面记录餐饮、交通或学习开销，不展示个人金额。</string>
+    <string name="widget_title">航小账</string>
+    <string name="widget_add">＋ 记一笔</string>
+    <string name="widget_food">餐饮</string>
+    <string name="widget_transport">交通</string>
+    <string name="widget_study">学习</string>
+</resources>

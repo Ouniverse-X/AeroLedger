@@ -100,7 +100,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,onSystemBars:(Boolean, Boolean)->Unit) {
+@Composable fun LedgerRoot(vm:LedgerViewModel,openedPlan:Long?,clearPlan:()->Unit,quickRequest:Pair<String, Long>?,clearQuick:()->Unit,onSystemBars:(Boolean, Boolean)->Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val appearance by vm.appearanceSettings.collectAsStateWithLifecycle()
     val settings = appearance ?: return
@@ -170,7 +170,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
             "导出账目", "导入账目", "导入结果" -> "数据导入与导出"
             "无法导入的账目", "跳过的账目" -> "导入账目"
             "预览账目" -> "导出账目"
-            "数据与隐私" -> "关于"
+            "数据与隐私", "使用帮助", "校园示例" -> "关于"
             else -> null
         }
     }
@@ -203,7 +203,9 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         lastToday = today
     }
     var rawText by rememberSaveable { mutableStateOf("") }
-    fun openRecord() {
+    var quickCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    fun openRecord(category: String? = null) {
+        quickCategory = category
         rawText = ""
         settingsPage = RECORD_PAGE
     }
@@ -212,6 +214,17 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
             val date = LocalDate.ofEpochDay(entry.dateEpochDay)
             change(FilterSpec(YearMonth.from(date), day = if (filter.day != null) date else null))
             done()
+        }
+    }
+    LaunchedEffect(quickRequest, data.ready, busy) {
+        val request = quickRequest
+        if (request != null && data.ready && !busy) {
+            if (settingsPage == null) {
+                openRecord(request.first.takeUnless { it == "new" })
+            } else {
+                vm.messages.tryEmit("请先完成当前操作，再使用快捷记账")
+            }
+            clearQuick()
         }
     }
     val snack=remember{SnackbarHostState()}
@@ -336,7 +349,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     }
                 }
             },
-            bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,data.ready,{tab=it},::openRecord)},
+            bottomBar={if(!landscape&&settingsPage==null)LedgerBottomBar(tab,data.ready,{tab=it},{ openRecord() })},
             snackbarHost = {
                 SnackbarHost(snack) { data ->
                     if (data.visuals.message == PLAN_NOTIFICATIONS_ENABLED) {
@@ -353,7 +366,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                 bottom=if (showingReviewStory) 0.dp else contentBottom)
                 .fillMaxSize().then(if (settingsPage != null && !showingReviewStory) Modifier.navigationBarsPadding() else Modifier)) {
                 if(landscape&&settingsPage==null)NavigationRail(containerColor=MaterialTheme.colorScheme.surface,windowInsets=WindowInsets(0,0,0,0)) {
-                    FilledIconButton(onClick=::openRecord,enabled=data.ready,
+                    FilledIconButton(onClick={ openRecord() },enabled=data.ready,
                         modifier=Modifier.size(48.dp).testTag("primary-add").semantics {contentDescription="记账"}) {Icon(Icons.Outlined.Add,null)}
                     Destination.entries.forEach { destination ->
                         NavigationRailItem(selected=tab==destination,onClick={tab=destination},
@@ -389,7 +402,13 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     startupError!=null->Column(Modifier.padding(20.dp)){EmptyState("暂时无法打开账本",startupError!!,"重试",vm::load,Icons.Outlined.ErrorOutline)}
                     page=="外观"->AppearanceScreen(theme,themeColor,vm::changeTheme,vm::changeThemeColor)
                     page=="管理权限"->PermissionsScreen(::notifyPermission)
-                    page=="关于"->AboutScreen { settingsPage="数据与隐私" }
+                    page=="关于"->AboutScreen(
+                        onPrivacy = { settingsPage = "数据与隐私" },
+                        onHelp = { settingsPage = "使用帮助" },
+                        onDemo = { settingsPage = "校园示例" }
+                    )
+                    page=="使用帮助"->LocalHelpScreen()
+                    page=="校园示例"->CampusSampleScreen(today)
                     page=="数据与隐私"->DataPrivacyScreen()
                     page == ADD_PAYMENT_PLAN -> PaymentEditor(null, busy) { plan ->
                         vm.savePlan(plan) {
@@ -428,10 +447,17 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         vm.importPreview.value = null
                         settingsPage = "导入账目"
                     }) { openBillDetails(null) }
-                    page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"})
+                    page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"}) {
+                        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+                        val provider = android.content.ComponentName(context, cn.edu.buaa.ledger.widget.QuickEntryWidget::class.java)
+                        val requested = runCatching {
+                            manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(provider, null, null)
+                        }.getOrDefault(false)
+                        if (!requested) vm.messages.tryEmit("长按桌面空白处，在小组件中添加航小账")
+                    }
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
                     page == RECORD_PAGE -> RecordPage(rawText, { rawText = it }, busy,
-                        EntryDates.defaultDate(filter, today), ::saveNewEntry, ::closeLedgerPage, recognition) {
+                        EntryDates.defaultDate(filter, today), ::saveNewEntry, ::closeLedgerPage, recognition, quickCategory) {
                         keyboard?.hide()
                         settingsPage = TEXT_REVIEW_PAGE
                     }
@@ -448,7 +474,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         } else {
                             val entries = if (scope != null) scope.select(data.entries)
                                 else data.entries.filter { it.id in ids.orEmpty() }
-                            BillDetailsScreen(entries, scope, ::openEntry, allowDayFilter = detailOrigin == null && tab == Destination.BILLS)
+                            BillDetailsScreen(entries, scope, ::openEntry, allowDayFilter = detailOrigin == null && tab == Destination.BILLS, dao = vm.repository.dao)
                         }
                     }
                     page?.startsWith(EDIT_ENTRY_PREFIX) == true -> {
@@ -478,7 +504,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     }
                     tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
                         BillsScreen(data, filter, ::change, ::openEntry,
-                            { settingsPage = BUDGET_PAGE }, ::openBillDetails)
+                            { settingsPage = BUDGET_PAGE }, ::openBillDetails, onFirstEntry = { openRecord() })
                     }
                     tab==Destination.STATISTICS->pageStateHolder.SaveableStateProvider(Destination.STATISTICS.name) {
                         StatisticsScreen(data, statisticsFilter, ::changeStatistics,
@@ -520,6 +546,7 @@ private fun RecordPage(
     onSave: (TransactionEntity, () -> Unit) -> Unit,
     onClose: () -> Unit,
     recognition: RecognitionViewModel,
+    quickCategory: String?,
     onParse: () -> Unit
 ) {
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -549,18 +576,19 @@ private fun RecordPage(
                 }
             } else {
                 drafts.SaveableStateProvider("manual") {
-                    EntryEditor(null, defaultDate, busy, onSave, onClose, {}, page = true)
+                    EntryEditor(null, defaultDate, busy, onSave, onClose, {}, page = true, rememberManual = true, quickCategory = quickCategory)
                 }
             }
         }
     }
 }
 
-@Composable private fun SettingsScreen(onAppearance:()->Unit,onPermissions:()->Unit,onCsv:()->Unit,onAbout:()->Unit) {
+@Composable private fun SettingsScreen(onAppearance:()->Unit,onPermissions:()->Unit,onCsv:()->Unit,onAbout:()->Unit,onWidget:()->Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         Panel { SettingsAction(Icons.Outlined.Palette,"外观",onAppearance) }
         Panel { SettingsAction(Icons.Outlined.AdminPanelSettings,"管理权限",onPermissions) }
         Panel { SettingsAction(Icons.Outlined.ImportExport,"数据导入与导出",onCsv) }
+        Panel { SettingsAction(Icons.Outlined.Widgets,"添加桌面快捷记账",onWidget) }
         Panel { SettingsAction(Icons.Outlined.Info,"关于",onAbout) }
     }
 }
@@ -574,9 +602,20 @@ private fun RecordPage(
     }
 }
 
-@Composable private fun AboutScreen(onPrivacy:()->Unit) {
+@Composable private fun AboutScreen(onPrivacy:()->Unit, onHelp:()->Unit, onDemo:()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        Panel { SettingsAction(Icons.Outlined.PrivacyTip,"数据与隐私",onPrivacy) }
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(cn.edu.buaa.ledger.R.drawable.ic_ledger),
+                    contentDescription = null, modifier = Modifier.size(44.dp)
+                )
+                Text("航小账 · AeroLedger", style = MaterialTheme.typography.titleMedium)
+            }
+            SettingsAction(Icons.Outlined.HelpOutline,"使用帮助",onHelp)
+            SettingsAction(Icons.Outlined.School,"校园示例",onDemo)
+            SettingsAction(Icons.Outlined.PrivacyTip,"数据与隐私",onPrivacy)
+        }
     }
 }
 

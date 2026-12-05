@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/widget_background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:maxLines="1" android:ellipsize="end" android:text="@string/widget_title" android:textColor="#D6E4FF" android:textSize="15sp" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/widget_add" android:layout_width="wrap_content" android:layout_height="48dp"
+            android:gravity="center" android:minWidth="80dp" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_add" android:textSize="18sp" android:textStyle="bold" android:textColor="#FFFFFF"
+            android:contentDescription="@string/widget_add" android:background="?android:attr/selectableItemBackground" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false">
+        <TextView android:id="@+id/widget_food" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+            android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_food" android:textColor="#FFFFFF" android:textSize="14sp" android:background="@drawable/widget_chip" />
+        <TextView android:id="@+id/widget_transport" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_marginHorizontal="8dp"
+            android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_transport" android:textColor="#FFFFFF" android:textSize="14sp" android:background="@drawable/widget_chip" />
+        <TextView android:id="@+id/widget_study" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+            android:gravity="center" android:maxLines="1" android:ellipsize="end" android:text="@string/widget_study" android:textColor="#FFFFFF" android:textSize="14sp" android:background="@drawable/widget_chip" />
+    </LinearLayout>
+</LinearLayout>
