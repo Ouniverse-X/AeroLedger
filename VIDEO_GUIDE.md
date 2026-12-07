@@ -15,7 +15,7 @@
 合作者使用自己的安卓手机时安装本轮 APK
 `D:\AeroLedger\releases\AeroLedger-v1.1.0-campus-lab.apk`
 支持 Android 8.0 及以上
-本轮新增内容位于 GitHub 的 `feat/campus-life-lab` 分支
+本轮新增内容位于 GitHub 的 `main` 分支
 
 打开应用 → 首页 → 校园实验室 → 顶部选择「校园故事」
 六项新增功能都在卡片区

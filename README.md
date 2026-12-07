@@ -21,7 +21,7 @@
 
 ## 本次提交与安装
 
-源码基于 [Ouniverse-X/AeroLedger](https://github.com/Ouniverse-X/AeroLedger)，于 **2026-12-07** 拉取`main`提交 **`d2b8a17e037510549e53c67a9a78a7f775e513c2`**，在此基础上新增校园实验室六项功能及黑白叙事回顾。本地版本为 **1.1.0 / versionCode 5**；本轮完整代码位于 `feat/campus-life-lab` 分支。
+源码基于 [Ouniverse-X/AeroLedger](https://github.com/Ouniverse-X/AeroLedger)，于 **2026-12-07** 拉取`main`提交 **`d2b8a17e037510549e53c67a9a78a7f775e513c2`**，在此基础上新增校园实验室六项功能及黑白叙事回顾。本地版本为 **1.1.0 / versionCode 5**；本轮完整代码位于 `main` 分支。
 
 **[下载 v1.1.0 APK](releases/AeroLedger-v1.1.0-campus-lab.apk)** 为本次源码构建包，仓库与桌面提交ZIP均包含此版本。验收步骤见 [FEATURE_GUIDE.md](FEATURE_GUIDE.md)，短视频与静态图片展示说明见 [VIDEO_GUIDE.md](VIDEO_GUIDE.md)，测试结果见 [DELIVERY_CHECK.md](DELIVERY_CHECK.md)，校验值见 [releases/SHA256SUMS](releases/SHA256SUMS)。ZIP包含完整源码、资源、测试、数据库结构和Gradle Wrapper，以及新版APK。
 
@@ -113,7 +113,7 @@ id,type,amount,date,category,note,customCategory,transactionTime,transactionZone
 使用Android Studio时将Gradle JDK设置正确，首次联网同步依赖，再选择API35模拟器或USB调试设备，运行`app`。固定依赖为Gradle8.9、AGP8.7.3、Kotlin1.9.24、Compose BOM2024.06.00、Room2.6.1。本次电脑用JDK21运行Gradle，源码编译目标仍为Java/Kotlin17。
 
 ```bash
-git clone --branch feat/campus-life-lab https://github.com/Ouniverse-X/AeroLedger.git
+git clone https://github.com/Ouniverse-X/AeroLedger.git
 cd AeroLedger
 ./gradlew :app:assembleDebug
 ```
