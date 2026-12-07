@@ -13,7 +13,7 @@
 或双击 `D:\AeroLedger\start-lab.cmd`
 
 合作者使用自己的安卓手机时安装本轮 APK
-`D:\AeroLedger\releases\AeroLedger-v1.1.0-campus-lab.apk`
+`D:\AeroLedger\releases\AeroLedger-v1.1.0.apk`
 支持 Android 8.0 及以上
 本轮新增内容位于 GitHub 的 `main` 分支
 

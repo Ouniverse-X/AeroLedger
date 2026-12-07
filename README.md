@@ -23,13 +23,13 @@
 
 源码基于 [Ouniverse-X/AeroLedger](https://github.com/Ouniverse-X/AeroLedger)，于 **2026-12-07** 拉取`main`提交 **`d2b8a17e037510549e53c67a9a78a7f775e513c2`**，在此基础上新增校园实验室六项功能及黑白叙事回顾。本地版本为 **1.1.0 / versionCode 5**；本轮完整代码位于 `main` 分支。
 
-**[下载 v1.1.0 APK](releases/AeroLedger-v1.1.0-campus-lab.apk)** 为本次源码构建包，仓库与桌面提交ZIP均包含此版本。验收步骤见 [FEATURE_GUIDE.md](FEATURE_GUIDE.md)，短视频与静态图片展示说明见 [VIDEO_GUIDE.md](VIDEO_GUIDE.md)，测试结果见 [DELIVERY_CHECK.md](DELIVERY_CHECK.md)，校验值见 [releases/SHA256SUMS](releases/SHA256SUMS)。ZIP包含完整源码、资源、测试、数据库结构和Gradle Wrapper，以及新版APK。
+**[下载 v1.1.0 APK](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.1.0.apk)** 为本次源码构建包，仓库与桌面提交ZIP均包含此版本。验收步骤见 [FEATURE_GUIDE.md](FEATURE_GUIDE.md)，短视频与静态图片展示说明见 [VIDEO_GUIDE.md](VIDEO_GUIDE.md)，测试结果见 [DELIVERY_CHECK.md](DELIVERY_CHECK.md)，校验值见 [releases/SHA256SUMS](releases/SHA256SUMS)。ZIP包含完整源码、资源、测试、数据库结构和Gradle Wrapper，以及新版APK。
 
 支持 **Android 8.0 / API26及以上**。把本次APK传到安卓手机，打开文件并按系统提示完成安装，再启动“航小账”。不需要服务器、网页地址或账号。也可通过ADB在专用测试设备运行：
 
 ```powershell
 adb devices
-adb -s <设备序列号> install -r .\releases\AeroLedger-v1.1.0-campus-lab.apk
+adb -s <设备序列号> install -r .\releases\AeroLedger-v1.1.0.apk
 adb -s <设备序列号> shell am start -n cn.edu.buaa.ledger/.MainActivity
 ```
 

@@ -36,7 +36,7 @@ Lint无错误；保留原启动插图、未用旧资源和Compose参数顺序等
 
 ## 安装包与启动
 
-`releases/AeroLedger-v1.1.0-campus-lab.apk`，49302809字节。SHA-256：`839dddec5c3547e7832b1671b5885aeca0bc3149bbeb64bb73c8bea5d70c0f87`。
+`releases/AeroLedger-v1.1.0.apk`，49302809字节。SHA-256：`839dddec5c3547e7832b1671b5885aeca0bc3149bbeb64bb73c8bea5d70c0f87`。
 
 Android8/API26及以上可安装。Release采用本机开发签名，不包含私钥。已在专用API35模拟器安装运行；本机双击 `D:\AeroLedger\start-lab.cmd` 启动，首页进入校园实验室，选择校园故事。换机请安装APK或按README配置Android开发环境。
 

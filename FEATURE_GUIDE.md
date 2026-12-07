@@ -1,6 +1,6 @@
 # 第10组 · 题目9 · 功能验收指南
 
-安装 `releases/AeroLedger-v1.1.0-campus-lab.apk`，启动“航小账”。本机在 `D:\AeroLedger` 双击 `start.cmd`；测试专用模拟器可使用 `start-lab.cmd`。首次启动等待初始化。
+安装 `releases/AeroLedger-v1.1.0.apk`，启动“航小账”。本机在 `D:\AeroLedger` 双击 `start.cmd`；测试专用模拟器可使用 `start-lab.cmd`。首次启动等待初始化。
 
 ## 建议展示顺序
 
