@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 class LedgerApp : Application() {
     val repository by lazy { LedgerRepository.create(this) }
     val capture by lazy { cn.edu.buaa.ledger.capture.CaptureRuntime(this) }
+    val lab by lazy { cn.edu.buaa.ledger.lab.LabRepository.create(this, repository) }
     private val initialization = Mutex()
     private var ready = false
     suspend fun ensureInitialized() = initialization.withLock {
@@ -17,5 +18,6 @@ class LedgerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         PaymentReminders.createChannel(this)
+        cn.edu.buaa.ledger.lab.LabDigest.channel(this)
     }
 }

@@ -50,7 +50,7 @@ import java.util.UUID
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun EntryEditor(original:TransactionEntity?,defaultDate:LocalDate,busy:Boolean,onSave:(TransactionEntity,()->Unit)->Unit,
     onClose:()->Unit,onDelete:(String)->Unit,raw:String="",parsed:CampusParser.Result?=null,prefill:PaymentPlan?=null,draft:EntryDraft?=null,onDraftChange:(EntryDraft)->Unit={},page:Boolean=false,
-    rememberManual:Boolean=false, quickCategory:String?=null) {
+    rememberManual:Boolean=false, quickCategory:String?=null, onEcho:(()->Unit)?=null, onMemory:(()->Unit)?=null) {
     val context = LocalContext.current
     val store = remember(context, rememberManual) { if (rememberManual) ManualDraftStore(context) else null }
     val initial = remember(original, defaultDate, raw, parsed, prefill, draft, quickCategory) {
@@ -241,7 +241,11 @@ import java.util.UUID
             supportingText={Text("${note.length}/200")},shape=RoundedCornerShape(14.dp))
         if(original?.sourceText?.isNotBlank()==true && raw.isBlank()) Panel { Subtitle("录入来源 · ${original.sourceType}");Text(original.sourceText,style=MaterialTheme.typography.bodyMedium) }
         if(original==null && draft==null && parsed==null) Row(Modifier.fillMaxWidth().clickable {keepAdding=!keepAdding},verticalAlignment=Alignment.CenterVertically) { Checkbox(keepAdding,{keepAdding=it});Text("保存后继续记下一笔",style=MaterialTheme.typography.bodyMedium) }
-        else if(original!=null) TextButton({deleteConfirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) {Icon(Icons.Outlined.DeleteOutline,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.error);Spacer(Modifier.width(8.dp));Text("删除这笔账目",color=MaterialTheme.colorScheme.error)}
+        else if(original!=null) {
+            if (original.type == "expense" && onEcho != null) OutlinedButton(onEcho, Modifier.fillMaxWidth(), enabled = !busy) { Text("过几天再问我 · 消费回声") }
+            if (onMemory != null) OutlinedButton(onMemory, Modifier.fillMaxWidth(), enabled = !busy) { Text("收进校园记忆星图") }
+            TextButton({deleteConfirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()) {Icon(Icons.Outlined.DeleteOutline,null,Modifier.size(18.dp),tint=MaterialTheme.colorScheme.error);Spacer(Modifier.width(8.dp));Text("删除这笔账目",color=MaterialTheme.colorScheme.error)}
+        }
     }
 }
 

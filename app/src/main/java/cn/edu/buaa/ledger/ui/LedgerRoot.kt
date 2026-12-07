@@ -42,6 +42,7 @@ import cn.edu.buaa.ledger.recognition.RecognitionViewModel
 import cn.edu.buaa.ledger.*
 import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.*
+import cn.edu.buaa.ledger.lab.*
 import cn.edu.buaa.ledger.reminder.PaymentReminders
 import cn.edu.buaa.ledger.ui.components.*
 import cn.edu.buaa.ledger.ui.theme.LedgerTheme
@@ -107,6 +108,12 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val theme = settings.mode
     val themeColor = settings.color
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var labRoute by rememberSaveable { mutableStateOf("hub") }
+    var labEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var labDataset by rememberSaveable { mutableStateOf<String?>(null) }
+    var labSession by rememberSaveable { mutableIntStateOf(0) }
+    var labImmersive by remember { mutableStateOf(false) }
+    val personalLab by remember(vm) { vm.app.lab.observe(LAB_PERSONAL) }.collectAsState(initial = LabSnapshot(dataset = LAB_PERSONAL))
     val pageStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var detailFilter by rememberSaveable { mutableStateOf<FilterSpec?>(null) }
     var detailOrigin by rememberSaveable { mutableStateOf<String?>(null) }
@@ -175,6 +182,14 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         }
     }
     val captureRequest by vm.openCapture.collectAsStateWithLifecycle()
+    val labRequest by vm.openLab.collectAsStateWithLifecycle()
+    LaunchedEffect(labRequest) {
+        labRequest?.let {
+            labDataset = if (it.startsWith("personal:")) LAB_PERSONAL else null
+            labRoute = it.removePrefix("personal:"); labEntryId = null; labSession++
+            settingsPage = "校园实验室"; vm.openLab.value = null
+        }
+    }
     LaunchedEffect(captureRequest) {
         if (captureRequest) { settingsPage = "自动记账"; vm.openCapture.value = false }
     }
@@ -183,10 +198,12 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val preview by vm.importPreview.collectAsStateWithLifecycle()
     val importOutcome by vm.importOutcome.collectAsStateWithLifecycle()
     val dark=theme=="dark"||theme=="system"&&isSystemInDarkTheme()
-    val showingReviewStory = settingsPage == MONTH_REVIEW_CONTENT || settingsPage == YEAR_REVIEW_CONTENT
+    val showingReviewStory = settingsPage == MONTH_REVIEW_CONTENT || settingsPage == YEAR_REVIEW_CONTENT ||
+        settingsPage == "校园实验室" && labImmersive
     LaunchedEffect(dark, showingReviewStory, startupOverlayVisible) {
         if (startupOverlayVisible) onSystemBars(false, false)
-        else onSystemBars(if (showingReviewStory) !dark else dark, !dark)
+        else if (showingReviewStory) onSystemBars(false, false)
+        else onSystemBars(dark, !dark)
     }
     var tab by rememberSaveable {mutableStateOf(Destination.HOME)}
     var filter by remember { mutableStateOf(vm.billsFilter.copy(day = null)) }
@@ -423,6 +440,8 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     page=="外观"->AppearanceScreen(theme,themeColor,vm::changeTheme,vm::changeThemeColor)
                     page=="管理权限"->PermissionsScreen(::notifyPermission) { settingsPage = "自动记账" }
                     page=="自动记账"->CaptureSettingsScreen()
+                    page=="校园实验室"->key(labSession) { LabHost(initialPage = labRoute, initialEntryId = labEntryId,
+                        initialDataset = labDataset, onEntry = ::openEntry, onImmersive = { labImmersive = it }) }
                     page=="关于"->AboutScreen(
                         onPrivacy = { settingsPage = "数据与隐私" },
                         onHelp = { settingsPage = "使用帮助" },
@@ -489,7 +508,8 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
                     tab==Destination.HOME->pageStateHolder.SaveableStateProvider(Destination.HOME.name) {
                         HomeScreen(data, ::openRecord, { tab = Destination.BILLS }, { tab = Destination.STATISTICS },
-                            { tab = Destination.PLANS }, { settingsPage = BUDGET_PAGE }, ::openEntry)
+                            { tab = Destination.PLANS }, { settingsPage = BUDGET_PAGE }, ::openEntry,
+                            onLab = { labRoute = "hub"; labEntryId = null; labDataset = null; labSession++; settingsPage = "校园实验室" })
                     }
                     page == RECORD_PAGE -> RecordPage(rawText, { rawText = it }, busy,
                         EntryDates.defaultDate(filter, today), ::saveNewEntry, ::closeLedgerPage, recognition, quickCategory) {
@@ -518,7 +538,13 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                             EmptyState("找不到此账目", "", "返回", ::closeLedgerPage)
                         } else {
                             EntryEditor(entry, today, busy, { item, done -> vm.saveEntry(item, true, done) },
-                                ::closeLedgerPage, vm::deleteEntry, page = true)
+                                ::closeLedgerPage, vm::deleteEntry, page = true,
+                                onEcho = { vm.task {
+                                    vm.app.lab.markEcho(LAB_PERSONAL, entry.labEntry(), 3)
+                                    vm.messages.emit("已放入消费回声，三天后在个人回访箱回应")
+                                } }, onMemory = {
+                                    labRoute = "memory"; labEntryId = entry.id; labDataset = LAB_PERSONAL; labSession++; settingsPage = "校园实验室"
+                                })
                         }
                     }
                     page == BUDGET_PAGE -> BudgetEditor(
@@ -535,7 +561,15 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         val annual = page == YEAR_REVIEW_CONTENT
                         val selection = if (annual) selectedReviewYear else selectedReviewMonth
                         val period = selection?.let(YearMonth::parse) ?: YearMonth.from(today)
-                        ReviewStoryScreen(period, annual, data, today, ::backPage)
+                        val reviewKey = if (annual) "year:${period.year}" else period.toString()
+                        ReviewStoryScreen(period, annual, data, today, ::backPage,
+                            personalLab.memories.map { ReviewMemory(it.title, LocalDate.parse(it.date).toEpochDay(), LabRules.ids(it.entryIds).toSet()) },
+                            personalLab.echoes.filter { it.rating.isNotBlank() }.map { ReviewEcho(it.entryId,
+                                when(it.rating) { "willing" -> "愿意"; "neutral" -> "一般"; else -> "不愿意" },
+                                Instant.ofEpochMilli(it.answeredAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()) },
+                            savedReviewBody = data.reviews.firstOrNull { it.month == reviewKey }?.body,
+                            onSaveReview = { body, snapshot -> vm.app.repository.dao.saveReview(
+                                ReviewEntity(reviewKey, body, snapshot, System.currentTimeMillis())) })
                     }
                     tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
                         BillsScreen(data, filter, ::change, ::openEntry,

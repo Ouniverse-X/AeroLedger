@@ -24,6 +24,7 @@ class LedgerViewModel(application: Application, private val saved: SavedStateHan
     val startupError = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
     val openCapture = MutableStateFlow(false)
+    val openLab = MutableStateFlow<String?>(null)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     var exportPreview: List<TransactionEntity> = emptyList()
     var pendingExport: String? = null

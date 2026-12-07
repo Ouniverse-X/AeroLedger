@@ -33,7 +33,8 @@ fun HomeScreen(
     onStatistics: () -> Unit,
     onPlans: () -> Unit,
     onBudget: () -> Unit,
-    onEntry: (TransactionEntity) -> Unit
+    onEntry: (TransactionEntity) -> Unit,
+    onLab: () -> Unit = {}
 ) {
     val month = YearMonth.from(rememberDeviceDate())
     val totals = data.monthEntries(month).totals()
@@ -49,6 +50,19 @@ fun HomeScreen(
         item { WelcomeBanner() }
         item { HomeTotalsCard(month.toString(), totals) }
         item { HomeBudgetCard(budget, totals.expense, onBudget) }
+        item {
+            Surface(onClick = onLab, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(23.dp),
+                color = Color(0xFF142744), contentColor = Color.White) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+                    Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(34.dp), tint = Color(0xFF90D5E4))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("校园实验室", style = MaterialTheme.typography.titleLarge)
+                        Text("探索选择 · 听见回声 · 收藏记忆", color = Color(0xFFBECEE4), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, "打开校园实验室")
+                }
+            }
+        }
         item {
             Panel {
                 Text("快捷入口", style = MaterialTheme.typography.titleMedium)
