@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
             Text("${state.echoes.count { it.rating.isBlank() && LabRules.ready(it.dueAt, now) }} 封回声 等待回应")
         }
         Button({ picker = true }, Modifier.fillMaxWidth()) { Text("选择一笔消费 · 三天后问我") }
-        LabCard("这一周的真实感受", "最近7天 · ${weekly.answered} 次回应", LabRose) {
+        LabCard("这一周的真实感受", "最近 7 天 · ${weekly.answered} 次回应", LabRose) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Text("愿意 ${weekly.willing}"); Text("一般 ${weekly.neutral}"); Text("不愿意 ${weekly.unwilling}")
             }
@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
         rows.forEach { echo -> LabCard(echo.title, "${echo.date} · 原始支出", LabRose) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LabMoney(echo.amountCents, LabRose, 24)
-                LabPill(when(echo.rating) { "willing" -> "愿意再买"; "neutral" -> "一般"; "unwilling" -> "不愿意"; else -> if (LabRules.ready(echo.dueAt, now)) "回声已到" else "${labTime(echo.dueAt)}开启" }, LabRose)
+                LabPill(when(echo.rating) { "willing" -> "愿意再买"; "neutral" -> "一般"; "unwilling" -> "不愿意"; else -> if (LabRules.ready(echo.dueAt, now)) "回声已到" else "${labTime(echo.dueAt)} 开启" }, LabRose)
             }
             if (echo.reason.isNotBlank()) Text(echo.reason)
             if (LabRules.ready(echo.dueAt, now)) OutlinedButton({ selected = echo }) { Text(if(echo.rating.isBlank()) "回应这张小票" else "修改我的评价") }

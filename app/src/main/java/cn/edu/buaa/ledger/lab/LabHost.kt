@@ -167,7 +167,7 @@ private data class LabDestination(val key: String, val number: String, val title
         LabDestination("parallel", "01", "平行宇宙账本", "探索另一种选择", LabBlue),
         LabDestination("memory", "02", "校园记忆星图", "把日常连成星座", LabTeal),
         LabDestination("echo", "03", "消费回声", "三天后的真实感受", LabRose),
-        LabDestination("wish", "04", "未来快递柜", "寄给48小时后的你", LabGold),
+        LabDestination("wish", "04", "未来快递柜", "寄给 48 小时后的你", LabGold),
         LabDestination("detective", "05", "账单侦探", "每条线索都有依据", LabTeal),
         LabDestination("companion", "06", "纸飞机搭子", "和小航收集校园航线", LabBlue)
     )

@@ -9,26 +9,41 @@ class LabRulesTest {
     private fun entry(id: String, date: LocalDate, cents: Long, category: String = "food", type: String = "expense") =
         LabEntry(id, type, cents, date, category, "测试账目")
 
-    @Test fun twoTwelveYuanChangesPerWeekSave192YuanAfterEightWeeks() {
-        val p = LabRules.project(100000, 30, 2, -1200, 0, 0, 8)
-        assertEquals(19200L, p.savedA)
-        assertEquals(0L, p.savedB)
-        assertEquals(p.baseline - 19200, p.routeA)
+    @Test fun actualWeeksVaryAndUseMonthEndSpendingBeforeForecastDays() {
+        val days = List(31) { index -> when (index + 1) {
+            1 -> 3100L
+            15 -> 6200L
+            31 -> 3100L
+            else -> 0L
+        } }
+        val points = LabRules.projectByWeek(days, 2, -1200, 0, 0, 6)
+        assertEquals((0..6).toList(), points.map { it.weeks })
+        assertEquals(listOf(0L, 3100L, 3100L, 9300L, 9300L, 14000L, 16800L), points.map { it.baseline })
+        assertEquals(points.map { it.baseline }, points.map { it.routeB })
+        assertEquals(listOf(0L, 700L, 700L, 4500L, 4500L, 6800L, 7200L), points.map { it.routeA })
+        assertTrue(points.last().clampedA)
     }
-    @Test fun projectedSpendingCannotBeNegative() {
-        val p = LabRules.project(100, 30, 7, -10000, 0, 0, 1)
-        assertEquals(0L, p.routeA)
-        assertEquals(p.baseline, p.savedA)
-        assertTrue(p.clampedA)
+
+    @Test fun currentMonthUsesElapsedDaysIncludingZeroAndExcludesFutureEntries() {
+        val month = YearMonth.from(today)
+        val entries = listOf(
+            entry("expense", today.minusDays(5), 2800),
+            entry("today", today, 700),
+            entry("future", today.plusDays(1), 9000),
+            entry("income", today, 1000, type = "income")
+        )
+        val days = LabRules.dailySpending(entries, month, today)
+        assertEquals(listOf(0L, 2800L, 0L, 0L, 0L, 0L, 700L), days)
+        assertEquals(7000L, LabRules.projectByWeek(days, 0, 0, 0, 0, 2).last().baseline)
+        val partial = LabRules.dailySpending(entries, month, today.minusDays(3))
+        assertEquals(4900L, LabRules.projectByWeek(partial, 0, 0, 0, 0, 1).last().baseline)
     }
-    @Test fun travelCostRaisesSpendingAndDoesNotBecomeIncome() {
-        val p = LabRules.project(30000, 30, 1, 20000, 0, 0, 2)
-        assertEquals(-40000L, p.savedA)
-        assertEquals(p.baseline + 40000, p.routeA)
-    }
+
     @Test fun invalidAssumptionsAreRejected() {
-        for (weeks in listOf(0, 25)) assertTrue(runCatching { LabRules.project(30000, 30, 2, -1200, 0, 0, weeks) }.isFailure)
-        assertTrue(runCatching { LabRules.project(30000, 30, -1, -1200, 0, 0, 8) }.isFailure)
+        for (weeks in listOf(0, 9, 25)) {
+            assertTrue(runCatching { LabRules.validateSimulation(2, -1200, 0, 0, weeks) }.isFailure)
+        }
+        assertTrue(runCatching { LabRules.validateSimulation(-1, -1200, 0, 0, 8) }.isFailure)
     }
     @Test fun fortyEightHourBoundaryIsInclusive() {
         val start = Instant.parse("2026-12-05T10:00:00Z").toEpochMilli()

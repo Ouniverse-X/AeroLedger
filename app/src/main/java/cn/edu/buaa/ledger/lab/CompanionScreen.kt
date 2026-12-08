@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -39,43 +38,55 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable fun CompanionScreen(state: LabSnapshot, actions: LabActions) {
-    var preview by rememberSaveable { mutableIntStateOf(1) }
     val echoed = state.echoes.count { it.rating.isNotBlank() }
     val progress = listOf(
         Triple("选择的航线", "保存一条平行宇宙方案", state.scenarios.isNotEmpty()),
         Triple("记忆的航线", "为一次校园生活创建事件", state.memories.isNotEmpty()),
         Triple("回声的航线", "回应一张消费回声小票", echoed > 0)
     )
+    val completed = progress.count { it.third }
+    val flightState = if (state.paused) 2 else if (completed > 0) 1 else 0
+    val routes = listOf("parallel", "memory", "echo")
     LabPage {
         LabHero("LITTLE HANG · 纸飞机搭子", "嗨 我是小航", "陪你记录选择\n也陪你收藏校园生活") {
-            LittlePlane(state.paused, if(state.paused) 2 else preview)
-            Text(if(state.paused) "休憩中 · 你可以按自己的节奏回来" else listOf("待命中 · 听一听今天的生活", "飞行中 · 一起收集新的航线", "休憩中 · 把时间留给生活")[preview])
+            LittlePlane(state.paused, flightState)
+            Text(listOf("待命中", "飞行中", "休憩中")[flightState], color = Color(0xFFD4DDED), style = MaterialTheme.typography.titleMedium)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("待命", "飞行", "休憩").forEachIndexed { i, label -> FilterChip(preview == i, { preview = i }, enabled = !state.paused, label = { Text(label) }, colors = labChipColors()) }
-        }
-        LabCard("按自己的节奏", "暂停会停止小航动画与邀请展示 不影响记账或已保存的故事") {
+        LabCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("让小航休息一下", Modifier.weight(1f)); Switch(state.paused, actions.setPaused)
             }
+            Text("暂停动画与邀请。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!state.paused) LabCard("今天的小邀请", accent = LabTeal) {
-            Text(when { state.memories.isEmpty() -> "给这个周末取个名字吧"; echoed == 0 -> "选一笔你还想再体验的消费"; else -> "看看另一种选择 会驶向哪里" })
-            TextButton({ actions.openPage(if(state.memories.isEmpty()) "memory" else if(echoed == 0) "echo" else "parallel") }) { Text("和小航一起去") }
+            val destination = if (state.memories.isEmpty()) "memory" else if (echoed == 0) "echo" else "parallel"
+            TextButton({ actions.openPage(destination) }) {
+                Text(when (destination) { "memory" -> "添加校园记忆"; "echo" -> "回访一笔消费"; else -> "探索平行宇宙账本" })
+            }
         }
-        LabSection("我的校园航线", "${progress.count { it.third }} / ${progress.size} 已点亮")
-        progress.forEachIndexed { i, route -> LabCard("${if(route.third) "✦" else "○"}  ${route.first}", route.second,
-            if(route.third) LabTeal else LabBlue) {
-            LinearProgressIndicator(progress = { if(route.third) 1f else 0f }, Modifier.fillMaxWidth(), color = if(route.third) LabTeal else LabBlue)
-            TextButton({ actions.openPage(listOf("parallel", "memory", "echo")[i]) }) { Text(if(route.third) "回看这条航线" else "开始收集") }
-        } }
-        LabCard("每周一封生活摘要", "周一19:00\n收取个人账本里到期的回声与愿望", LabGold) {
+        LabCard {
+            LabSection("我的校园航线", "$completed / ${progress.size} 已点亮")
+            LinearProgressIndicator(progress = { completed.toFloat() / progress.size }, Modifier.fillMaxWidth(), color = LabTeal)
+            progress.forEachIndexed { i, route ->
+                if (i > 0) HorizontalDivider()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (route.third) "✦" else "○", color = if (route.third) LabTeal else LabBlue, style = MaterialTheme.typography.titleLarge)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(route.first, style = MaterialTheme.typography.titleMedium)
+                        Text(route.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton({ actions.openPage(routes[i]) }) { Text(if (route.third) "回看" else "收集") }
+                }
+            }
+        }
+        LabCard("每周生活摘要", accent = LabGold) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("每周汇总提醒", Modifier.weight(1f)); Switch(state.digestEnabled, actions.setDigest)
             }
-            Text("提醒为系统弹性通知 可能受省电设置影响；可随时关闭", style = MaterialTheme.typography.bodySmall)
+            Text("周一 19:00", color = LabGold, style = MaterialTheme.typography.titleLarge)
+            Text("提醒个人账本里到期的回声与愿望。系统省电设置可能延迟通知。", style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(actions.pinWidget, Modifier.fillMaxWidth()) { Text("把小航放到桌面") }
-        Text("桌面显示状态快照和快捷入口 完整动画留在应用内", style = MaterialTheme.typography.bodySmall)
+        Text("桌面显示小航状态和快捷入口。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

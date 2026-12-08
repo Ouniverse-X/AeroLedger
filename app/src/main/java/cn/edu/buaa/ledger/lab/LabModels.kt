@@ -8,6 +8,12 @@ import java.time.*
 import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+const val MAX_SIMULATION_WEEKS = 8
+const val DEFAULT_SIMULATION_WEEKS = 4
 
 const val LAB_DEMO = "demo"
 const val LAB_PERSONAL = "personal"
@@ -20,7 +26,7 @@ data class LabEntry(val id: String, val type: String, val amountCents: Long, val
 data class LabScenario(@PrimaryKey val id: String = labId(), val dataset: String = LAB_PERSONAL,
     val title: String = "我的另一条航线", val month: String = YearMonth.now().toString(),
     val category: String = "food", val aFrequency: Int = 2, val aDeltaCents: Long = -1200,
-    val bFrequency: Int = 0, val bDeltaCents: Long = 0, val weeks: Int = 8, val note: String = "")
+    val bFrequency: Int = 0, val bDeltaCents: Long = 0, val weeks: Int = DEFAULT_SIMULATION_WEEKS, val note: String = "")
 
 @Entity(tableName = "lab_memories")
 data class LabMemory(@PrimaryKey val id: String = labId(), val dataset: String = LAB_PERSONAL,
@@ -70,15 +76,51 @@ data class LabClue(val key: String, val kind: String, val title: String, val evi
 data class EchoSummary(val answered: Int, val willing: Int, val neutral: Int, val unwilling: Int, val willingCents: Long)
 
 object LabRules {
-    fun project(monthExpense: Long, monthDays: Int, aFrequency: Int, aDeltaCents: Long,
-        bFrequency: Int, bDeltaCents: Long, weeks: Int): LabProjection {
-        require(monthExpense >= 0 && monthDays in 28..31 && weeks in 1..24) { "请选择有效月份和1～24周" }
-        require(aFrequency in 0..30 && bFrequency in 0..30 && abs(aDeltaCents) <= 99999999L && abs(bDeltaCents) <= 99999999L) { "每周次数需为0～30次 单次调整不超过999999.99元" }
-        val base = BigDecimal.valueOf(monthExpense).multiply(BigDecimal.valueOf(weeks * 7L))
-            .divide(BigDecimal.valueOf(monthDays.toLong()), 0, RoundingMode.HALF_UP).longValueExact()
-        val a = base + aFrequency * aDeltaCents * weeks
-        val b = base + bFrequency * bDeltaCents * weeks
-        return LabProjection(weeks, base, a.coerceAtLeast(0), b.coerceAtLeast(0), a < 0, b < 0)
+    fun dailySpending(entries: List<LabEntry>, month: YearMonth, today: LocalDate): List<Long> {
+        val first = month.atDay(1)
+        val last = minOf(today, month.atEndOfMonth())
+        val totals = entries.asSequence()
+            .filter { it.type == "expense" && it.date in first..last }
+            .groupingBy { it.date.dayOfMonth }
+            .fold(0L) { total, entry -> total + entry.amountCents }
+        return (1..if (last < first) 0 else last.dayOfMonth).map { totals[it] ?: 0L }
+    }
+
+    fun validateSimulation(aFrequency: Int, aDeltaCents: Long, bFrequency: Int, bDeltaCents: Long, weeks: Int) {
+        require(weeks in 1..MAX_SIMULATION_WEEKS) { "请选择 1～8 周" }
+        require(aFrequency in 0..30 && bFrequency in 0..30 &&
+            aDeltaCents in -99999999L..99999999L && bDeltaCents in -99999999L..99999999L) {
+            "每周次数需为 0～30 次，单次调整不超过 999999.99 元"
+        }
+    }
+
+    fun projectByWeek(dailyExpenses: List<Long>, aFrequency: Int, aDeltaCents: Long,
+        bFrequency: Int, bDeltaCents: Long, weeks: Int): List<LabProjection> {
+        validateSimulation(aFrequency, aDeltaCents, bFrequency, bDeltaCents, weeks)
+        require(dailyExpenses.size in 1..31 && dailyExpenses.all { it >= 0 })
+        val totalActual = dailyExpenses.sum()
+        val averageNumerator = BigDecimal.valueOf(totalActual)
+        val knownDays = BigDecimal.valueOf(dailyExpenses.size.toLong())
+        var point = LabProjection(0, 0, 0, 0, false, false)
+        return buildList {
+            add(point)
+            for (week in 1..weeks) {
+                val days = week * 7
+                val baseline = if (days <= dailyExpenses.size) {
+                    dailyExpenses.take(days).sum()
+                } else {
+                    // Round the cumulative estimate to cents before taking the weekly difference.
+                    totalActual + averageNumerator.multiply(BigDecimal.valueOf((days - dailyExpenses.size).toLong()))
+                        .divide(knownDays, 0, RoundingMode.HALF_UP).longValueExact()
+                }
+                val weekBase = baseline - point.baseline
+                val a = weekBase + aFrequency * aDeltaCents
+                val b = weekBase + bFrequency * bDeltaCents
+                point = LabProjection(week, baseline, point.routeA + a.coerceAtLeast(0),
+                    point.routeB + b.coerceAtLeast(0), point.clampedA || a < 0, point.clampedB || b < 0)
+                add(point)
+            }
+        }
     }
     fun ready(dueAt: Long, now: Long = System.currentTimeMillis()) = now >= dueAt
     fun ids(encoded: String) = encoded.split('|').filter(String::isNotBlank).distinct()
@@ -93,12 +135,23 @@ object LabRules {
         if (!next.isAfter(local)) next = next.plusWeeks(1)
         return next.toInstant().toEpochMilli()
     }
+    internal fun starColumns(count: Int): Int = when (count) {
+        in 1..4 -> 2
+        in 5..9 -> 3
+        in 10..24 -> 6
+        else -> ceil(sqrt(count * 1.8)).toInt().coerceAtLeast(1)
+    }
+
     fun starPosition(id: String, index: Int, count: Int): Pair<Float, Float> {
-        val mixed = id.hashCode() * -1640531527
-        val hash = (mixed xor (mixed ushr 16)).toLong().and(0x7fffffff)
-        val x = .16f + (hash % 650).toFloat() / 1000f
-        val y = .15f + .7f * (index + .5f) / count.coerceAtLeast(1)
-        return x to y.coerceIn(.1f, .9f)
+        require(index in 0 until count)
+        val columns = starColumns(count)
+        val rows = (count + columns - 1) / columns
+        val row = index / columns
+        val column = if (row % 2 == 0) index % columns else columns - 1 - index % columns
+        val random = Random(id.hashCode())
+        val x = .045f + .91f * (column + .35f + random.nextFloat() * .30f) / columns
+        val y = (190f + 650f * (row + .24f + random.nextFloat() * .30f) / rows) / 900f
+        return x to y
     }
     fun detect(entries: List<LabEntry>, month: YearMonth, today: LocalDate = month.atEndOfMonth()): List<LabClue> {
         val expenses = entries.filter { it.type == "expense" && !it.date.isAfter(today) }
@@ -117,7 +170,7 @@ object LabRules {
             val amount = rows.sumOf { it.amountCents }
             if (previous <= 0 || amount * count < previous * 2 || amount * count - previous < 5000 * count) null
             else LabClue("change:$month:$category", "change", "这类消费 和往常有些不同",
-                "本月 ¥${money(amount)}；此前 ${historyMonths.size} 个有记录月份（${historyMonths.last()} 至 ${historyMonths.first()}）月均 ¥${money(average)}\n达到2倍且增加至少50元 仅供核对原因",
+                "本月 ¥${money(amount)}；此前 ${historyMonths.size} 个有记录月份（${historyMonths.last()} 至 ${historyMonths.first()}）月均 ¥${money(average)}\n达到 2 倍且增加至少 50 元 仅供核对原因",
                 rows.map { it.id }, amount, average, category)
         }
         return (duplicates + changes).take(40)

@@ -112,7 +112,6 @@ private fun WelcomeBanner() {
                 in 14..18 -> "下午好！"
                 else -> "晚上好！"
             }, style = MaterialTheme.typography.titleLarge, color = accent.end)
-            Text("掌控收支，轻松起飞", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = accent.end)
             Text("AeroLedger · 航小账", style = MaterialTheme.typography.labelMedium, color = accent.start)
         }
         androidx.compose.foundation.Image(

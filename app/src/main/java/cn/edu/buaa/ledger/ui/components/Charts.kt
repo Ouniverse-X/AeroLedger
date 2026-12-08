@@ -45,7 +45,7 @@ import kotlin.math.*
         Text("${label}构成", style = MaterialTheme.typography.titleLarge)
         Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment=Alignment.Center) {
             Canvas(Modifier.size(225.dp).semantics {
-                contentDescription="${label}分类图，合计${total.money()}元。"+groups.joinToString { "${categoryName(it.first)}${it.second.money()}元" }
+                contentDescription="${label}分类图，合计 ${total.money()} 元。"+groups.joinToString { "${categoryName(it.first)} ${it.second.money()} 元" }
             }.pointerInput(groups) {
                 detectTapGestures { point ->
                     val x=point.x-size.width/2f; val y=point.y-size.height/2f
@@ -152,8 +152,8 @@ fun MonthlyTrend(
                     for (tick in 0..3) {
                         val amount = ceiling * tick / 300
                         val label = when {
-                            amount >= 10000 -> "%.1f万".format(Locale.ROOT, amount / 10000)
-                            amount >= 1000 -> "%.1f千".format(Locale.ROOT, amount / 1000)
+                            amount >= 10000 -> "%.1f 万".format(Locale.ROOT, amount / 10000)
+                            amount >= 1000 -> "%.1f 千".format(Locale.ROOT, amount / 1000)
                             amount == floor(amount) -> amount.toLong().toString()
                             else -> "%.2f".format(Locale.ROOT, amount)
                         }
@@ -208,7 +208,7 @@ fun MonthlyTrend(
                                     drawCircle(line, (if (index == selected) 4 else 3).dp.toPx(), point)
                                 }
                             }
-                            Text(month.toString().let { if (start.year != end.year) it.takeLast(5) else "${month.monthValue}月" },
+                            Text(month.toString().let { if (start.year != end.year) it.takeLast(5) else "${month.monthValue} 月" },
                                 style = MaterialTheme.typography.labelSmall)
                         }
                     }

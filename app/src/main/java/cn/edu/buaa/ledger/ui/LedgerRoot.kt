@@ -694,7 +694,7 @@ private fun RecordPage(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         Panel {
             SettingsAction(Icons.Outlined.NotificationsNone,"发送通知权限",onNotify)
-            SettingsAction(Icons.Outlined.ReceiptLong,"自动记账的通知使用权与无障碍",onCapture)
+            SettingsAction(Icons.Outlined.ReceiptLong,"支付页面识别权限",onCapture)
         }
 
     }

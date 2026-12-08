@@ -11,11 +11,24 @@ import java.time.*
 class LabRepository(val database: LabDatabase, private val ledger: LedgerRepository) {
     val dao = database.lab()
     suspend fun ensureDemo(today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()) = database.withTransaction {
-        if (dao.setting("demo_seed_v1") != null) return@withTransaction
-        val seed = LabFixtures.create(today, now)
-        seed.entries.forEach { dao.demoEntry(it) }; seed.scenarios.forEach { dao.scenario(it) }
-        seed.memories.forEach { dao.memory(it) }; seed.echoes.forEach { dao.echo(it) }; seed.wishes.forEach { dao.wish(it) }
-        dao.setting(LabSetting("demo_seed_v1", "1"))
+        if (dao.setting("demo_seed_v1") == null) {
+            val seed = LabFixtures.create(today, now)
+            seed.entries.forEach { dao.demoEntry(it) }
+            seed.scenarios.forEach { dao.scenario(it) }
+            seed.memories.forEach { dao.memory(it) }
+            seed.echoes.forEach { dao.echo(it) }
+            seed.wishes.forEach { dao.wish(it) }
+            dao.setting(LabSetting("demo_seed_v1", "1"))
+        }
+        if (dao.setting("demo_memory_seed_v2") == null) {
+            LabFixtures.extraMemories().forEach { memory ->
+                val entry = dao.demoEntry(memory.entryIds)
+                if (entry != null && dao.memory(memory.id) == null) {
+                    dao.memory(memory.copy(date = entry.date))
+                }
+            }
+            dao.setting(LabSetting("demo_memory_seed_v2", "1"))
+        }
     }
     fun observe(dataset: String): Flow<LabSnapshot> {
         requireDataset(dataset)
@@ -30,12 +43,12 @@ class LabRepository(val database: LabDatabase, private val ledger: LedgerReposit
         }
     }
     suspend fun saveScenario(item: LabScenario) = database.withTransaction {
-        requireDataset(item.dataset); require(item.title.isNotBlank() && item.title.length <= 40) { "方案名称需为1～40字" }
+        requireDataset(item.dataset); require(item.title.isNotBlank() && item.title.length <= 40) { "方案名称需为 1～40 字" }
         require(dao.scenario(item.id)?.dataset.let { it == null || it == item.dataset }) { "方案不属于当前账本" }
-        require(item.note.length <= 400) { "假设说明最多400字" }
+        require(item.note.length <= 400) { "假设说明最多 400 字" }
         val month = YearMonth.parse(item.month)
         require(month.year in 1900..2100)
-        LabRules.project(0, month.lengthOfMonth(), item.aFrequency, item.aDeltaCents, item.bFrequency, item.bDeltaCents, item.weeks)
+        LabRules.validateSimulation(item.aFrequency, item.aDeltaCents, item.bFrequency, item.bDeltaCents, item.weeks)
         dao.scenario(item)
     }
     suspend fun deleteScenario(item: LabScenario) { requireDataset(item.dataset); dao.deleteScenario(item.id, item.dataset) }
@@ -43,8 +56,8 @@ class LabRepository(val database: LabDatabase, private val ledger: LedgerReposit
         requireDataset(item.dataset)
         val old = dao.memory(item.id)
         require(old == null || old.dataset == item.dataset) { "记忆不属于当前账本" }
-        require(item.title.isNotBlank() && item.title.length <= 40) { "事件名称需为1～40字" }
-        require(item.note.length <= 300) { "记忆留言最多300字" }
+        require(item.title.isNotBlank() && item.title.length <= 40) { "事件名称需为 1～40 字" }
+        require(item.note.length <= 300) { "记忆留言最多 300 字" }
         val date = LocalDate.parse(item.date); require(date.year in 1900..2100)
         val ids = LabRules.ids(item.entryIds)
         require(ids.isNotEmpty()) { "请至少关联一笔账目" }
@@ -70,7 +83,7 @@ class LabRepository(val database: LabDatabase, private val ledger: LedgerReposit
         dao.echo(old.copy(rating = rating, reason = reason, answeredAt = now))
     }
     suspend fun saveWish(item: LabWish) = database.withTransaction {
-        requireDataset(item.dataset); require(item.title.isNotBlank() && item.title.length <= 40) { "愿望名称需为1～40字" }
+        requireDataset(item.dataset); require(item.title.isNotBlank() && item.title.length <= 40) { "愿望名称需为 1～40 字" }
         require(item.amountCents in 1..LedgerRules.MAX_CENTS) { "请输入有效价格" }; require(item.reason.length <= 300)
         val old = dao.wish(item.id)
         if (old == null) dao.wish(item.copy(status = "waiting", unlockAt = item.createdAt + 48 * 3600000L, transactionId = ""))
@@ -82,7 +95,7 @@ class LabRepository(val database: LabDatabase, private val ledger: LedgerReposit
     suspend fun decideWish(item: LabWish, status: String, now: Long = System.currentTimeMillis()) = database.withTransaction {
         val old = dao.wish(item.id) ?: error("愿望不存在")
         require(old.dataset == item.dataset && old.status != "purchased")
-        require(LabRules.ready(old.unlockAt, now)) { "48小时冷静期还没有结束" }
+        require(LabRules.ready(old.unlockAt, now)) { "48 小时冷静期还没有结束" }
         require(status in listOf("kept", "changed", "waiting"))
         dao.wish(old.copy(status = status))
     }

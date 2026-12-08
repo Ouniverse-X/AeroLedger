@@ -26,7 +26,7 @@ class ReceiptParser {
         val rows = layout.rows(lines)
         val year = inheritedYear(rows)
         val regions = layout.regions(rows)
-        require(regions.size <= 20) { "图片包含超过20个订单区域，请裁剪目标订单后重试。" }
+        require(regions.size <= 20) { "图片包含超过 20 个订单区域，请裁剪目标订单后重试。" }
         return regions.map { region ->
             val draft = extract(region, year)
             ReceiptCandidate(draft, selected = draft.amount.isNotEmpty() && draft.date.isNotEmpty() && draft.prompts.isEmpty())
