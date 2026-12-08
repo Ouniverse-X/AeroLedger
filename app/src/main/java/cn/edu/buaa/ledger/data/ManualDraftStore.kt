@@ -37,4 +37,8 @@ internal class ManualDraftStore(context: Context) {
     fun clear() {
         if (preferences.contains("draft")) preferences.edit().remove("draft").apply()
     }
+
+    internal fun clearForReset() {
+        check(preferences.edit().remove("draft").commit()) { "无法清除记账草稿，重新打开应用后将重试。" }
+    }
 }

@@ -11,6 +11,7 @@ import java.time.*
 class LabRepository(val database: LabDatabase, private val ledger: LedgerRepository) {
     val dao = database.lab()
     suspend fun ensureDemo(today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()) = database.withTransaction {
+        if (dao.setting("imported_demo") != null) return@withTransaction
         if (dao.setting("demo_seed_v1") == null) {
             val seed = LabFixtures.create(today, now)
             seed.entries.forEach { dao.demoEntry(it) }
@@ -30,6 +31,18 @@ class LabRepository(val database: LabDatabase, private val ledger: LedgerReposit
             dao.setting(LabSetting("demo_memory_seed_v2", "1"))
         }
     }
+    internal suspend fun replaceDemoRecords(seed: DemoLabRecords) = database.withTransaction {
+        val db = database.openHelper.writableDatabase
+        for (table in listOf("lab_scenarios", "lab_memories", "lab_echoes", "lab_wishes", "lab_resolutions", "lab_demo_entries")) {
+            db.execSQL("DELETE FROM $table")
+        }
+        db.execSQL("DELETE FROM lab_settings WHERE `key` = 'digest:last_week'")
+        dao.setting(LabSetting("imported_demo", "1"))
+        seed.scenarios.forEach { dao.scenario(it) }
+        seed.memories.forEach { dao.memory(it) }
+        seed.echoes.forEach { dao.echo(it) }
+    }
+
     fun observe(dataset: String): Flow<LabSnapshot> {
         requireDataset(dataset)
         val main = combine(dao.scenarios(dataset), dao.memories(dataset), dao.echoes(dataset), dao.wishes(dataset), dao.resolutions(dataset)) { s, m, e, w, r ->

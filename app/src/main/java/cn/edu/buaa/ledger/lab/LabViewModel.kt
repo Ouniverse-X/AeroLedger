@@ -20,6 +20,9 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 app.ensureInitialized(); repository.ensureDemo()
+                if (repository.dao.setting("imported_demo") != null && dataset.value == LAB_DEMO) {
+                    dataset.value = LAB_PERSONAL
+                }
                 dataset.flatMapLatest(repository::observe).collect {
                     if (it.dataset == dataset.value) {
                         state.value = it

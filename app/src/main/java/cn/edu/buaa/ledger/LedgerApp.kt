@@ -10,10 +10,15 @@ class LedgerApp : Application() {
     val repository by lazy { LedgerRepository.create(this) }
     val capture by lazy { cn.edu.buaa.ledger.capture.CaptureRuntime(this) }
     val lab by lazy { cn.edu.buaa.ledger.lab.LabRepository.create(this, repository) }
+    internal val demoReset by lazy { cn.edu.buaa.ledger.data.DemoReset(repository, lab, this) }
     private val initialization = Mutex()
     private var ready = false
     suspend fun ensureInitialized() = initialization.withLock {
-        if (!ready) { repository.initialize(); ready = true }
+        if (!ready) {
+            repository.initialize()
+            demoReset.finishPending()
+            ready = true
+        }
     }
     override fun onCreate() {
         super.onCreate()

@@ -25,6 +25,63 @@ class LabRepositoryTest {
         repository = LabRepository(labDb, ledger)
     }
     @After fun close() { labDb.close(); ledgerDb.close() }
+    @Test fun resetReplacesBusinessRecordsAndGeneratesOnlyLedgerBackedItems() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val isolated = object : android.content.ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences("demo_reset_test_$name", mode)
+        }
+        val draftStore = ManualDraftStore(isolated)
+        val reset = DemoReset(ledger, repository, isolated)
+        val date = LocalDate.now()
+        val month = java.time.YearMonth.from(date).toString()
+        val old = TransactionEntity("old", "expense", 100, date.toEpochDay(), "food", "")
+        ledger.dao.saveTransaction(old)
+        ledger.dao.saveBudget(BudgetEntity(month, 5000))
+        ledger.dao.saveReview(ReviewEntity(month, "old review", "", 0))
+        ledger.dao.saveReceipt(ImportReceipt("old-file", 1, old.id))
+        repository.ensureDemo()
+        repository.saveWish(LabWish("old-wish", LAB_PERSONAL, "旧愿望", 200))
+        repository.dao.setting(LabSetting("personal:digest", "true"))
+        draftStore.save(cn.edu.buaa.ledger.domain.EntryDraft(id = "draft-test"))
+
+        val header = "id,type,amount,date,category,note"
+        val first = "first,expense,12.50,$date,餐饮,午餐"
+        val second = "second,income,20,$date,生活费,转入"
+        for (csv in listOf(header, "$header\n$first\n$first", "$header\n$first\nsecond,income,-20,$date,生活费,转入")) {
+            assertTrue(runCatching { DemoReset.parse(csv) }.isFailure)
+        }
+        assertEquals(listOf("old"), ledger.dao.transactions().map { it.id })
+        assertNotNull(draftStore.read())
+
+        val entries = DemoReset.parse("$header\n$first\n$second")
+        assertTrue(runCatching { reset.replace(entries + entries.first()) }.isFailure)
+        assertEquals(listOf("old"), ledger.dao.transactions().map { it.id })
+        assertEquals(5000L, ledger.dao.budget(month)!!.amountCents)
+        assertNotNull(draftStore.read())
+
+        repeat(2) { reset.replace(entries) }
+        repository.ensureDemo()
+        val personal = repository.observe(LAB_PERSONAL).first()
+        val ids = personal.entries.map { it.id }.toSet()
+        assertEquals(setOf("first", "second"), ids)
+        assertEquals(1, personal.scenarios.size)
+        assertEquals(2, personal.memories.size)
+        assertTrue(personal.memories.all { memory -> LabRules.ids(memory.entryIds).all(ids::contains) })
+        assertEquals("first", personal.echoes.single().entryId)
+        assertTrue(personal.echoes.all { it.rating.isBlank() && it.reason.isBlank() })
+        assertTrue(personal.wishes.isEmpty())
+        assertTrue(personal.digestEnabled)
+        assertTrue(repository.observe(LAB_DEMO).first().entries.isEmpty())
+        assertNull(draftStore.read())
+        assertNull(ledger.dao.budget(month))
+        assertTrue(ledger.dao.observeReviews().first().isEmpty())
+        assertTrue(ledger.dao.receipts("old-file").isEmpty())
+
+        repository.markEcho(LAB_PERSONAL, personal.entries.first { it.id == "first" })
+        assertEquals(1, repository.observe(LAB_PERSONAL).first().echoes.size)
+    }
+
     @Test fun demoSeedingIsIdempotentAndDoesNotCreatePersonalTransactions() = runBlocking {
         repository.ensureDemo()
         val before = repository.observe(LAB_DEMO).first()

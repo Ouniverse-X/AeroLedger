@@ -47,7 +47,6 @@ import cn.edu.buaa.ledger.reminder.PaymentReminders
 import cn.edu.buaa.ledger.ui.components.*
 import cn.edu.buaa.ledger.ui.theme.LedgerTheme
 import kotlinx.coroutines.*
-import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.time.*
 
@@ -324,12 +323,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val importFile=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri->if(uri!=null) vm.task {
         val result=withContext(Dispatchers.IO) {
             val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else "账目文件.csv"}?:"账目文件.csv"
-            val bytes=context.contentResolver.openInputStream(uri)?.use{input->
-                val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
-                while(true){val count=input.read(buffer);if(count<0)break;require(output.size()+count<=2_000_000){"文件超过 2 MB"};output.write(buffer,0,count)}
-                output.toByteArray()
-            }?:error("无法读取所选文件")
-            vm.repository.previewCsv(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString(),name)
+            vm.repository.previewCsv(readLedgerCsv(context, uri), name)
         }
         vm.importPreview.value=result;settingsPage="导入账目"
     }}
@@ -445,7 +439,15 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                     page=="关于"->AboutScreen(
                         onPrivacy = { settingsPage = "数据与隐私" },
                         onHelp = { settingsPage = "使用帮助" },
-                        onDemo = { settingsPage = "校园示例" }
+                        onDemo = { settingsPage = "校园示例" },
+                        vm = vm,
+                        onReset = { importedMonth ->
+                            recognition.clear()
+                            change(FilterSpec(importedMonth))
+                            changeStatistics(FilterSpec(importedMonth))
+                            settingsPage = null
+                            tab = Destination.BILLS
+                        }
                     )
                     page=="使用帮助"->LocalHelpScreen()
                     page=="校园示例"->CampusSampleScreen(today)
@@ -700,7 +702,10 @@ private fun RecordPage(
     }
 }
 
-@Composable private fun AboutScreen(onPrivacy:()->Unit, onHelp:()->Unit, onDemo:()->Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun AboutScreen(onPrivacy:()->Unit, onHelp:()->Unit, onDemo:()->Unit,
+    vm: LedgerViewModel, onReset: (YearMonth) -> Unit) {
+    val beginReset = rememberDemoResetEntry(vm, onReset)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -708,7 +713,9 @@ private fun RecordPage(
                     androidx.compose.ui.res.painterResource(cn.edu.buaa.ledger.R.drawable.ic_ledger),
                     contentDescription = null, modifier = Modifier.size(44.dp)
                 )
-                Text("航小账 · AeroLedger", style = MaterialTheme.typography.titleMedium)
+                Text("航小账 · AeroLedger",
+                    Modifier.combinedClickable(onClick = {}, onLongClick = beginReset, onLongClickLabel = "重置演示数据"),
+                    style = MaterialTheme.typography.titleMedium)
             }
             SettingsAction(Icons.Outlined.HelpOutline,"使用帮助",onHelp)
             SettingsAction(Icons.Outlined.School,"校园示例",onDemo)

@@ -20,3 +20,6 @@ captures/
 .env.*
 *.keystore
 *.jks
+
+# Locally verified installable build
+/AeroLedger.apk

@@ -73,6 +73,8 @@ interface LedgerDao {
     @Query("SELECT * FROM transactions WHERE amountCents=:cents AND dateEpochDay BETWEEN :start AND :end ORDER BY createdAt DESC LIMIT 100")
     suspend fun nearbySavedAmount(cents: Long, start: Long, end: Long): List<TransactionEntity>
     @Query("SELECT * FROM transactions WHERE id=:id") suspend fun transaction(id: String): TransactionEntity?
+    @Insert suspend fun insertTransactions(items: List<TransactionEntity>)
+    @Query("DELETE FROM metadata WHERE `key` = :key") suspend fun deleteMeta(key: String)
     @Upsert suspend fun saveTransaction(item: TransactionEntity)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertTransaction(item: TransactionEntity): Long
     @Query("DELETE FROM transactions WHERE id=:id") suspend fun deleteTransaction(id: String)

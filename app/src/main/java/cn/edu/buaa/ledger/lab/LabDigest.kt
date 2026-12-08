@@ -36,6 +36,10 @@ object LabDigest {
         app.lab.setDigest(enabled)
         schedule(context, enabled)
     }
+    internal fun dismissNotification(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
+    }
+
     suspend fun restore(context: Context) = deliveryMutex.withLock {
         val app = context.applicationContext as LedgerApp
         val enabled = app.lab.dao.setting("personal:digest")?.value == "true"
