@@ -48,7 +48,7 @@ class LabRepository(val database: LabDatabase, private val ledger: LedgerReposit
         require(item.note.length <= 400) { "假设说明最多 400 字" }
         val month = YearMonth.parse(item.month)
         require(month.year in 1900..2100)
-        LabRules.project(0, month.lengthOfMonth(), item.aFrequency, item.aDeltaCents, item.bFrequency, item.bDeltaCents, item.weeks)
+        LabRules.validateSimulation(item.aFrequency, item.aDeltaCents, item.bFrequency, item.bDeltaCents, item.weeks)
         dao.scenario(item)
     }
     suspend fun deleteScenario(item: LabScenario) { requireDataset(item.dataset); dao.deleteScenario(item.id, item.dataset) }

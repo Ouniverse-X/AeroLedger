@@ -76,21 +76,50 @@ data class LabClue(val key: String, val kind: String, val title: String, val evi
 data class EchoSummary(val answered: Int, val willing: Int, val neutral: Int, val unwilling: Int, val willingCents: Long)
 
 object LabRules {
-    fun project(monthExpense: Long, monthDays: Int, aFrequency: Int, aDeltaCents: Long,
-        bFrequency: Int, bDeltaCents: Long, weeks: Int): LabProjection {
-        require(monthExpense >= 0 && monthDays in 28..31 && weeks in 1..MAX_SIMULATION_WEEKS) { "请选择有效月份和 1～8 周" }
-        require(aFrequency in 0..30 && bFrequency in 0..30 && abs(aDeltaCents) <= 99999999L && abs(bDeltaCents) <= 99999999L) { "每周次数需为 0～30 次 单次调整不超过 999999.99 元" }
-        val base = BigDecimal.valueOf(monthExpense).multiply(BigDecimal.valueOf(weeks * 7L))
-            .divide(BigDecimal.valueOf(monthDays.toLong()), 0, RoundingMode.HALF_UP).longValueExact()
-        val a = base + aFrequency * aDeltaCents * weeks
-        val b = base + bFrequency * bDeltaCents * weeks
-        return LabProjection(weeks, base, a.coerceAtLeast(0), b.coerceAtLeast(0), a < 0, b < 0)
+    fun dailySpending(entries: List<LabEntry>, month: YearMonth, today: LocalDate): List<Long> {
+        val first = month.atDay(1)
+        val last = minOf(today, month.atEndOfMonth())
+        val totals = entries.asSequence()
+            .filter { it.type == "expense" && it.date in first..last }
+            .groupingBy { it.date.dayOfMonth }
+            .fold(0L) { total, entry -> total + entry.amountCents }
+        return (1..if (last < first) 0 else last.dayOfMonth).map { totals[it] ?: 0L }
     }
-    fun projectByWeek(monthExpense: Long, monthDays: Int, aFrequency: Int, aDeltaCents: Long,
+
+    fun validateSimulation(aFrequency: Int, aDeltaCents: Long, bFrequency: Int, bDeltaCents: Long, weeks: Int) {
+        require(weeks in 1..MAX_SIMULATION_WEEKS) { "请选择 1～8 周" }
+        require(aFrequency in 0..30 && bFrequency in 0..30 &&
+            aDeltaCents in -99999999L..99999999L && bDeltaCents in -99999999L..99999999L) {
+            "每周次数需为 0～30 次，单次调整不超过 999999.99 元"
+        }
+    }
+
+    fun projectByWeek(dailyExpenses: List<Long>, aFrequency: Int, aDeltaCents: Long,
         bFrequency: Int, bDeltaCents: Long, weeks: Int): List<LabProjection> {
-        require(weeks in 1..MAX_SIMULATION_WEEKS)
-        return listOf(LabProjection(0, 0, 0, 0, false, false)) + (1..weeks).map { week ->
-            project(monthExpense, monthDays, aFrequency, aDeltaCents, bFrequency, bDeltaCents, week)
+        validateSimulation(aFrequency, aDeltaCents, bFrequency, bDeltaCents, weeks)
+        require(dailyExpenses.size in 1..31 && dailyExpenses.all { it >= 0 })
+        val totalActual = dailyExpenses.sum()
+        val averageNumerator = BigDecimal.valueOf(totalActual)
+        val knownDays = BigDecimal.valueOf(dailyExpenses.size.toLong())
+        var point = LabProjection(0, 0, 0, 0, false, false)
+        return buildList {
+            add(point)
+            for (week in 1..weeks) {
+                val days = week * 7
+                val baseline = if (days <= dailyExpenses.size) {
+                    dailyExpenses.take(days).sum()
+                } else {
+                    // Round the cumulative estimate to cents before taking the weekly difference.
+                    totalActual + averageNumerator.multiply(BigDecimal.valueOf((days - dailyExpenses.size).toLong()))
+                        .divide(knownDays, 0, RoundingMode.HALF_UP).longValueExact()
+                }
+                val weekBase = baseline - point.baseline
+                val a = weekBase + aFrequency * aDeltaCents
+                val b = weekBase + bFrequency * bDeltaCents
+                point = LabProjection(week, baseline, point.routeA + a.coerceAtLeast(0),
+                    point.routeB + b.coerceAtLeast(0), point.clampedA || a < 0, point.clampedB || b < 0)
+                add(point)
+            }
         }
     }
     fun ready(dueAt: Long, now: Long = System.currentTimeMillis()) = now >= dueAt

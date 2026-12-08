@@ -33,14 +33,16 @@ private val BaselineGray = Color(0xFFC2CEE2)
 
 @Composable
 fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
-    val months = remember(state.entries) {
-        state.entries.map { YearMonth.from(it.date) }.distinct().sortedDescending()
+    val availableEntries = remember(state.entries, state.today) {
+        state.entries.filter { it.date <= state.today }
     }
-    val expenses = remember(state.entries) {
-        state.entries.filter { it.type == "expense" }.groupBy { YearMonth.from(it.date) }
-            .mapValues { (_, entries) -> entries.sumOf { it.amountCents } }
+    val months = remember(availableEntries) {
+        availableEntries.map { YearMonth.from(it.date) }.distinct().sortedDescending()
     }
-    val defaultMonth = months.firstOrNull { it in expenses } ?: months.firstOrNull()
+    val defaultMonth = remember(availableEntries, months) {
+        availableEntries.asSequence().filter { it.type == "expense" }
+            .map { YearMonth.from(it.date) }.maxOrNull() ?: months.firstOrNull()
+    }
     val defaultScenario = remember(state.dataset, defaultMonth) {
         LabScenario(dataset = state.dataset, month = defaultMonth?.toString().orEmpty())
     }
@@ -83,13 +85,16 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
     }
 
     val month = months.firstOrNull { it.toString() == monthText }
-    val monthExpense = month?.let(expenses::get) ?: 0L
+    val dailyExpenses = remember(availableEntries, month, state.today) {
+        month?.let { LabRules.dailySpending(availableEntries, it, state.today) }.orEmpty()
+    }
+    val monthExpense = dailyExpenses.sum()
     val aCents = remember(aAmount) { parseParallelAdjustment(aAmount) }
     val bCents = remember(bAmount) { parseParallelAdjustment(bAmount) }
-    val weekly = remember(month, monthExpense, aFrequency, aCents, bFrequency, bCents, weeks) {
-        if (month == null || aCents == null || bCents == null) emptyList()
+    val weekly = remember(dailyExpenses, aFrequency, aCents, bFrequency, bCents, weeks) {
+        if (dailyExpenses.isEmpty() || aCents == null || bCents == null) emptyList()
         else runCatching {
-            LabRules.projectByWeek(monthExpense, month.lengthOfMonth(), aFrequency, aCents, bFrequency, bCents, weeks)
+            LabRules.projectByWeek(dailyExpenses, aFrequency, aCents, bFrequency, bCents, weeks)
         }.getOrDefault(emptyList())
     }
     val projection = weekly.lastOrNull()
@@ -136,7 +141,12 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
     LabPage {
         LabHero("两种选择 同一份账本", "平行宇宙账本", "从这个月出发\n看看另一种选择会怎样") {
             if (projection != null) {
-                ParallelFlightChart(weekly)
+                ParallelFlightChart(weekly, dailyExpenses.size / 7)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Text("··· 基准", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
+                    Text("– – 航线 A", color = RouteABlue, style = MaterialTheme.typography.labelSmall)
+                    Text("━ 航线 B", color = RouteBCyan, style = MaterialTheme.typography.labelSmall)
+                }
                 ParallelResult("基准", projection.baseline, BaselineGray)
                 ParallelResult("航线 A", projection.routeA, RouteABlue, projection.savedA)
                 ParallelResult("航线 B", projection.routeB, RouteBCyan, projection.savedB)
@@ -145,7 +155,7 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
                         "航线 A".takeIf { projection.clampedA },
                         "航线 B".takeIf { projection.clampedB }
                     ).joinToString("、")
-                    Text("$clampedRoutes 的调整后支出低于 ¥0.00 已按 ¥0.00 计算",
+                    Text("$clampedRoutes 有周支出低于 ¥0.00，该周按 ¥0.00 计入累计支出。",
                         color = Color(0xFFFFD59B), style = MaterialTheme.typography.bodySmall)
                 }
             } else {
@@ -195,15 +205,11 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
                 }
             }
             if (calculationExpanded) {
-                Text("调整类别用于标记你想调整的消费，基准按参考月份的全部支出计算。",
+                Text("参考月截至今天的日期按实际支出计算，未消费的日期按 0 元计入。",
                     style = MaterialTheme.typography.bodySmall)
-                val baselineFormula = if (month != null) {
-                    "基准支出 = 当月总支出 ÷ ${month.lengthOfMonth()} 天 × ${weeks * 7} 天（$weeks 周）"
-                } else {
-                    "基准支出 = 参考月份总支出 ÷ 当月天数 × 模拟天数"
-                }
-                Text(baselineFormula, style = MaterialTheme.typography.bodySmall)
-                Text("航线支出 = 基准支出 + 每周次数 × 单次调整额 × 周数",
+                Text("其余日期用已过日期的日均支出补齐。每周单独应用方案调整，最低按 0 元，再逐周累加。",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("调整类别用于标记方案，基准包含所有类别的支出。",
                     style = MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
             }
@@ -211,7 +217,7 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
             val categories = campusCategories.filter { it.type == "expense" }.map { it.code }
             ParallelOption("调整类别", category, categories, ::categoryName) { edit { category = it } }
             if (month != null) {
-                LabSection("当月总支出", "¥ ${LabRules.money(monthExpense)}")
+                LabSection("已记录支出（${dailyExpenses.size} 天）", "¥ ${LabRules.money(monthExpense)}")
             }
         }
         ParallelRouteInput("航线 A", LabBlue, aFrequency, { edit { aFrequency = it } },
@@ -321,8 +327,8 @@ private fun ParallelResult(label: String, cents: Long, color: Color, difference:
 }
 
 @Composable
-private fun ParallelFlightChart(weekly: List<LabProjection>) {
-    val maximum = weekly.maxOf { maxOf(it.routeA, it.routeB) }.coerceAtLeast(100L)
+private fun ParallelFlightChart(weekly: List<LabProjection>, actualWeeks: Int) {
+    val maximum = weekly.maxOf { maxOf(it.baseline, it.routeA, it.routeB) }.coerceAtLeast(100L)
     val graphHeight = 144.dp
     val axisWidth = 82.dp
     val top = 12.dp
@@ -339,7 +345,7 @@ private fun ParallelFlightChart(weekly: List<LabProjection>) {
             Column(Modifier.horizontalScroll(scroll)) {
                 Canvas(Modifier.width(chartWidth).height(graphHeight).semantics {
                     contentDescription = weekly.joinToString("；") {
-                        "第 ${it.weeks} 周，航线 A ${LabRules.money(it.routeA)} 元，航线 B ${LabRules.money(it.routeB)} 元"
+                        "第 ${it.weeks} 周，航线 A ${LabRules.money(it.routeA)} 元，航线 B ${LabRules.money(it.routeB)} 元，基准 ${LabRules.money(it.baseline)} 元"
                     }
                 }) {
                     val plotHeight = size.height - top.toPx() - bottom.toPx()
@@ -351,8 +357,14 @@ private fun ParallelFlightChart(weekly: List<LabProjection>) {
                         val y = top.toPx() + plotHeight * tick / 4f
                         drawLine(Color.White.copy(alpha = .14f), Offset(0f, y), Offset(size.width, y))
                     }
+                    if (actualWeeks < weekly.last().weeks) {
+                        val start = cellWidth.toPx() * (actualWeeks + 1)
+                        drawRect(Color.White.copy(alpha = .08f), Offset(start, 0f),
+                            androidx.compose.ui.geometry.Size(size.width - start, size.height))
+                    }
                     val routeB = weekly.mapIndexed { index, week -> point(index, week.routeB) }
                     val routeA = weekly.mapIndexed { index, week -> point(index, week.routeA) }
+                    val baseline = weekly.mapIndexed { index, week -> point(index, week.baseline) }
                     routeB.zipWithNext().forEach { (start, end) ->
                         drawLine(RouteBCyan, start, end, 2.dp.toPx(), cap = StrokeCap.Round)
                     }
@@ -360,13 +372,26 @@ private fun ParallelFlightChart(weekly: List<LabProjection>) {
                         drawLine(RouteABlue, start, end, 2.dp.toPx(), cap = StrokeCap.Round,
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))
                     }
+                    baseline.zipWithNext().forEach { (start, end) ->
+                        drawLine(BaselineGray, start, end, 1.5.dp.toPx(), cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 6.dp.toPx())))
+                    }
                     routeB.forEach { drawCircle(RouteBCyan, 3.5.dp.toPx(), it) }
                     routeA.forEach { drawCircle(RouteABlue, 2.dp.toPx(), it) }
+                    baseline.forEach {
+                        drawCircle(BaselineGray, 5.dp.toPx(), it,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    }
                 }
                 Row {
                     weekly.forEach { week ->
                         Box(Modifier.width(cellWidth).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
-                            Text("${week.weeks} 周", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("${week.weeks} 周", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
+                                if (week.weeks > actualWeeks) {
+                                    Text("含推算", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                 }
