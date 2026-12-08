@@ -506,9 +506,12 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         if (!requested) vm.messages.tryEmit("长按桌面空白处，在小组件中添加航小账")
                     }
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
-                    tab==Destination.HOME->pageStateHolder.SaveableStateProvider(Destination.HOME.name) {
+                    page==null && tab==Destination.HOME->pageStateHolder.SaveableStateProvider(Destination.HOME.name) {
                         HomeScreen(data, ::openRecord, { tab = Destination.BILLS }, { tab = Destination.STATISTICS },
-                            { tab = Destination.PLANS }, { settingsPage = BUDGET_PAGE }, ::openEntry,
+                            { tab = Destination.PLANS }, {
+                                change(FilterSpec(YearMonth.from(today)))
+                                settingsPage = BUDGET_PAGE
+                            }, ::openEntry,
                             onLab = { labRoute = "hub"; labEntryId = null; labDataset = null; labSession++; settingsPage = "校园实验室" })
                     }
                     page == RECORD_PAGE -> RecordPage(rawText, { rawText = it }, busy,
@@ -571,15 +574,15 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                             onSaveReview = { body, snapshot -> vm.app.repository.dao.saveReview(
                                 ReviewEntity(reviewKey, body, snapshot, System.currentTimeMillis())) })
                     }
-                    tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
+                    page==null && tab==Destination.BILLS->pageStateHolder.SaveableStateProvider(Destination.BILLS.name) {
                         BillsScreen(data, filter, ::change, ::openEntry,
                             { settingsPage = BUDGET_PAGE }, ::openBillDetails, onFirstEntry = { openRecord() })
                     }
-                    tab==Destination.STATISTICS->pageStateHolder.SaveableStateProvider(Destination.STATISTICS.name) {
+                    page==null && tab==Destination.STATISTICS->pageStateHolder.SaveableStateProvider(Destination.STATISTICS.name) {
                         StatisticsScreen(data, statisticsFilter, ::changeStatistics,
                             ::openBillDetails, { settingsPage = REVIEW_PAGE }, { settingsPage = ANNUAL_REVIEW_PAGE })
                     }
-                    tab==Destination.PLANS->PaymentsScreen(data, busy,
+                    page==null && tab==Destination.PLANS->PaymentsScreen(data, busy,
                         { settingsPage = "$PLAN_DETAILS_PREFIX${it.id}" },
                         { plan, action -> applyPlanAction(plan, action) },
                         { settingsPage = ADD_PAYMENT_PLAN })

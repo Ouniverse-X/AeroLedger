@@ -36,7 +36,7 @@ Lint无错误；保留原启动插图、未用旧资源和Compose参数顺序等
 
 ## 安装包与启动
 
-`releases/AeroLedger-v1.1.0.apk`，49302809字节。SHA-256：`839dddec5c3547e7832b1671b5885aeca0bc3149bbeb64bb73c8bea5d70c0f87`。
+`releases/AeroLedger-v1.1.0.apk`，49302809字节。SHA-256：`a1f6ed3d1bf126c35d9da199c76a52df376b050664490d5001c6dd8a92c36db6`。
 
 Android8/API26及以上可安装。Release采用本机开发签名，不包含私钥。已在专用API35模拟器安装运行；本机双击 `D:\AeroLedger\start-lab.cmd` 启动，首页进入校园实验室，选择校园故事。换机请安装APK或按README配置Android开发环境。
 
@@ -51,3 +51,11 @@ Android8/API26及以上可安装。Release采用本机开发签名，不包含�
 ## ZIP内容与完整性
 
 包含完整当前源码、资源、测试、两套数据库Schema、Gradle Wrapper、修正README、功能指南、此记录、新版Release APK与校验文件。排除历史APK、`.git`、缓存、SDK、模拟器、个人账本及签名密钥。`verification/`保存构建/设备测试日志、结果JSON与功能截图；打包后逐文件CRC及SHA-256校验，旧桌面ZIP保留时间戳备份。
+
+## 2026-12-08 补充验收
+
+首页记账入口和首页预算月份已修复
+七项评分功能已在设备界面逐项操作并核对
+详细结果见 [功能补充验收](RUBRIC_CHECK_20261208.md)
+安装包和校验值已同步更新
+本次未更新桌面 ZIP
