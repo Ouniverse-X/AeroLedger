@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
             Text("${state.echoes.count { it.rating.isBlank() && LabRules.ready(it.dueAt, now) }} 封回声 等待回应")
         }
         Button({ picker = true }, Modifier.fillMaxWidth()) { Text("选择一笔消费 · 三天后问我") }
-        LabCard("这一周的真实感受", "最近7天 · ${weekly.answered} 次回应", LabRose) {
+        LabCard("这一周的真实感受", "最近 7 天 · ${weekly.answered} 次回应", LabRose) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Text("愿意 ${weekly.willing}"); Text("一般 ${weekly.neutral}"); Text("不愿意 ${weekly.unwilling}")
             }
