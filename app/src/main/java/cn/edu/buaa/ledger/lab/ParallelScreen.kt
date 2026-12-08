@@ -56,6 +56,7 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
     var weeks by rememberSaveable(state.dataset) { mutableIntStateOf(defaultScenario.weeks) }
     var note by rememberSaveable(state.dataset) { mutableStateOf(defaultScenario.note) }
     var savedOpen by rememberSaveable(state.dataset) { mutableStateOf(false) }
+    var calculationExpanded by rememberSaveable(state.dataset) { mutableStateOf(false) }
     var deletingId by rememberSaveable(state.dataset) { mutableStateOf<String?>(null) }
     var saveError by rememberSaveable(state.dataset) { mutableStateOf<String?>(null) }
     var waitingForDemo by rememberSaveable(state.dataset) { mutableStateOf(state.demo && demoScenario == null) }
@@ -187,19 +188,35 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
             }, Modifier.weight(1f)) { Text("新建方案") }
         }
 
-        LabCard("参考账目") {
+        LabCard {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("参考账目", style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { calculationExpanded = !calculationExpanded }) {
+                    Text(if (calculationExpanded) "收起说明" else "计算说明")
+                }
+            }
             ParallelOption("参考月份", monthText.ifBlank { "请选择" }, months.map { it.toString() }) { edit { monthText = it } }
             val categories = campusCategories.filter { it.type == "expense" }.map { it.code }
             ParallelOption("调整类别", category, categories, ::categoryName) { edit { category = it } }
             if (month != null) {
                 LabSection("当月总支出", "¥ ${LabRules.money(monthExpense)}")
-                Text("基准 = 当月总支出 ÷ ${month.lengthOfMonth()} 天 × ${weeks * 7} 天（$weeks 周）",
+            }
+            if (calculationExpanded) {
+                Text("调整类别用于标记你想调整的消费，基准按参考月份的全部支出计算。",
+                    style = MaterialTheme.typography.bodySmall)
+                val baselineFormula = if (month != null) {
+                    "基准支出 = 当月总支出 ÷ ${month.lengthOfMonth()} 天 × ${weeks * 7} 天（$weeks 周）"
+                } else {
+                    "基准支出 = 参考月份总支出 ÷ 当月天数 × 模拟天数"
+                }
+                Text(baselineFormula, style = MaterialTheme.typography.bodySmall)
+                Text("航线支出 = 基准支出 + 每周次数 × 单次调整额 × 周数",
                     style = MaterialTheme.typography.bodySmall)
             }
-            Text("类别用来标记你想调整的消费 基准计入当月全部支出",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("航线支出 = 基准 + 每周次数 × 单次调整额 × 周数",
-                style = MaterialTheme.typography.bodySmall)
         }
         ParallelRouteInput("航线 A", LabBlue, aFrequency, { edit { aFrequency = it } },
             aAmount, { edit { aAmount = it } }, aCents)
