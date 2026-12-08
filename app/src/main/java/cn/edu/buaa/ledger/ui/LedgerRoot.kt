@@ -254,6 +254,8 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
     val landscape=config.screenWidthDp>config.screenHeightDp && config.screenHeightDp<500
     val keyboard=LocalSoftwareKeyboardController.current
     var notifications by remember {mutableStateOf(PaymentReminders.allowed(context))}
+    var showQuickWidgetPlacement by rememberSaveable { mutableStateOf(false) }
+    if (showQuickWidgetPlacement) QuickEntryWidgetPlacement { showQuickWidgetPlacement = false }
     var showPlanNotificationPrompt by rememberSaveable { mutableStateOf(false) }
     val planNotificationSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         notifications = PaymentReminders.allowed(context)
@@ -500,12 +502,7 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
                         settingsPage = "导入账目"
                     }) { openBillDetails(null) }
                     page==null && tab==Destination.SETTINGS->SettingsScreen({settingsPage="外观"},{settingsPage="管理权限"},{settingsPage="数据导入与导出"},{settingsPage="关于"},{settingsPage="自动记账"}) {
-                        val manager = android.appwidget.AppWidgetManager.getInstance(context)
-                        val provider = android.content.ComponentName(context, cn.edu.buaa.ledger.widget.QuickEntryWidget::class.java)
-                        val requested = runCatching {
-                            manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(provider, null, null)
-                        }.getOrDefault(false)
-                        if (!requested) vm.messages.tryEmit("长按桌面空白处，在小组件中添加航小账")
+                        showQuickWidgetPlacement = true
                     }
                     !data.ready->Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){CircularProgressIndicator();Spacer(Modifier.height(16.dp));Subtitle("正在加载…")}
                     page==null && tab==Destination.HOME->pageStateHolder.SaveableStateProvider(Destination.HOME.name) {

@@ -35,20 +35,11 @@ class PaymentAccessibilityService : AccessibilityService() {
     private var session = UUID.randomUUID().toString()
     private var currentPackage = ""
     private var lastIdentity = ""
-    private var lastOcr = -30_000L
     private var processing = false
     private var scheduled = false
     private var scheduledAt = 0L
-    private var scheduledForceOcr = false
     private var lastPageEventAt = 0L
     private var lastObservedPageSignature = ""
-    private var lastVisualSignature = ""
-    private var lastVisualProbeAt = 0L
-    private var screenshotRetryAfter = 0L
-    private var visualProbeInFlight = false
-    private var pendingVisualFrame: Bitmap? = null
-    private var pendingVisualSnapshot: Snapshot? = null
-    private var forceOcrPending = false
     private var candidatePageSignature = ""
     private var candidatePagePackage = ""
     private var candidatePagePayment: ParsedPayment? = null
@@ -67,9 +58,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                 handler.postDelayed(this, minOf(110L - quiet, 450L - elapsed).coerceAtLeast(1L))
             } else {
                 scheduledAt = 0L
-                val forceOcr = scheduledForceOcr
-                scheduledForceOcr = false
-                processPage(forceOcr = forceOcr)
+                processPage()
             }
         }
     }
@@ -85,9 +74,6 @@ class PaymentAccessibilityService : AccessibilityService() {
             resetPage()
             retry = 0
             lastObservedPageSignature = ""
-            lastVisualSignature = ""
-            forceOcrPending = false
-            clearPendingVisualFrame()
             dismissActiveCandidate()
         }
     }
@@ -105,18 +91,16 @@ class PaymentAccessibilityService : AccessibilityService() {
             retry = 0
         }
     }
-    /** Event-driven reads are backed by a 300 ms tree poll and a 600 ms visual fallback. */
+    /** Event-driven text reads are backed by a 300 ms accessibility tree poll. */
     private val pageMonitor = object : Runnable {
         override fun run() {
             if (destroyed) return
             if (!runtime.preferences.enabled || !runtime.preferences.pages) {
                 lastObservedPageSignature = ""
-                lastVisualSignature = ""
                 return
             }
             if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
                 lastObservedPageSignature = ""
-                lastVisualSignature = ""
                 handler.postDelayed(this, 850L)
                 return
             }
@@ -135,13 +119,13 @@ class PaymentAccessibilityService : AccessibilityService() {
                     retry = 0
                     runtime.pagePoll(pkg, pageChanged = true, source = if (visible.text.isNotBlank()) "无障碍页面内容" else "无障碍页面结构")
                     lastPageEventAt = SystemClock.uptimeMillis()
-                    schedule(100L, forceOcr = true)
-                    } else if (currentPackage.isNotBlank()) {
+                    schedule(100L)
+                } else if (currentPackage.isNotBlank()) {
                     deferPackageExit()
-                        if (overlay.candidateId == null && !candidateSaving()) {
-                            resetPage()
-                            retry = 0
-                        }
+                    if (overlay.candidateId == null && !candidateSaving()) {
+                        resetPage()
+                        retry = 0
+                    }
                 }
             }
             if (selected) {
@@ -155,11 +139,6 @@ class PaymentAccessibilityService : AccessibilityService() {
                     }
                 }
                 runtime.pagePoll(pkg)
-                if (!accessibilityPageChanged) probeVisualPage(visible)
-                if (forceOcrPending && !processing && SystemClock.elapsedRealtime() - lastOcr >= AUTO_OCR_INTERVAL_MS) {
-                    forceOcrPending = false
-                    schedule(1L, forceOcr = true)
-                }
             } else if (overlay.candidateId != null) {
                 deferCandidatePageExit()
             }
@@ -218,7 +197,7 @@ class PaymentAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         destroyed = false
-        overlay = CaptureOverlay(this, { processPage(manual = true) }, ::confirmCandidate)
+        overlay = CaptureOverlay(this, ::readCurrentPageFromShortcut, ::confirmCandidate)
         CaptureRuntime.pageConnection(true)
         runtime.preferences.listen(preferenceListener)
         accessibilityButtonController.registerAccessibilityButtonCallback(shortcut, handler)
@@ -260,7 +239,6 @@ class PaymentAccessibilityService : AccessibilityService() {
     private fun applySwitch(showFeedback: Boolean) {
         if (destroyed || !::overlay.isInitialized) return
         overlay.clear(); resetPage(); retry = 0
-        clearPendingVisualFrame(); lastVisualSignature = ""; lastVisualProbeAt = 0L; forceOcrPending = false
         candidatePageSignature = ""; candidatePagePackage = ""; candidatePagePayment = null
         pendingPackageExit = ""
         handler.removeCallbacks(dismissCandidateIfAppStayedAway)
@@ -273,9 +251,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             handler.postDelayed(pageMonitor, 200L)
         } else {
             handler.removeCallbacks(checkPage); scheduled = false; scheduledAt = 0L
-            scheduledForceOcr = false; forceOcrPending = false; visualProbeInFlight = false
             lastObservedPageSignature = ""
-            lastVisualSignature = ""
             runtime.reportPage(PageCapturePhase.PAUSED, "页面识别已关闭，双击悬浮快捷图标可重新开启。", "")
             if (showFeedback) overlay.showTip("页面识别已关闭", force = true)
         }
@@ -314,11 +290,10 @@ class PaymentAccessibilityService : AccessibilityService() {
             else -> "事件 ${event.eventType}"
         })
         lastPageEventAt = SystemClock.uptimeMillis()
-        schedule(120, forceOcr = true)
+        schedule(120)
     }
-    private fun schedule(delay: Long, forceOcr: Boolean = false) {
+    private fun schedule(delay: Long) {
         if (destroyed) return
-        scheduledForceOcr = scheduledForceOcr || forceOcr
         val now = SystemClock.uptimeMillis()
         if (!scheduled) { scheduled = true; scheduledAt = now }
         handler.removeCallbacks(checkPage)
@@ -391,11 +366,8 @@ class PaymentAccessibilityService : AccessibilityService() {
             return Snapshot(pkg, root.windowId, page.first, page.second)
         } finally { recycle(root) }
     }
-    private fun processPage(manual: Boolean = false, forceOcr: Boolean = false) {
-        if (processing) {
-            if (forceOcr && !manual) forceOcrPending = true
-            return
-        }
+    private fun processPage(manual: Boolean = false) {
+        if (processing) return
         if (!runtime.preferences.enabled || !runtime.preferences.pages ||
             getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         val snapshot = try { snapshot() } catch (_: RuntimeException) { null }
@@ -421,14 +393,12 @@ class PaymentAccessibilityService : AccessibilityService() {
         }
         cancelPackageExit()
         if (pkg != currentPackage) {
-            if (currentPackage.isNotBlank()) clearPendingVisualFrame()
             dismissActiveCandidate()
             currentPackage = pkg; resetPage()
         }
         if (PaymentParser.isTransactionListPage(snapshot.text)) {
             dismissActiveCandidate()
             resetPage()
-            clearPendingVisualFrame()
             runtime.pageRead(pkg, snapshot.text.length)
             runtime.reportPage(PageCapturePhase.NOT_BILL, "当前是账单消息列表，打开单笔账单详情后再识别。", pkg)
             if (manual) overlay.showTip("当前是账单消息列表，请打开单笔账单详情后识别。")
@@ -437,24 +407,22 @@ class PaymentAccessibilityService : AccessibilityService() {
         if (!manual && overlay.candidateId != null && pageSignature(snapshot) == candidatePageSignature) {
             return
         }
-        var visualFrame = if (forceOcr) takePendingVisualFrame(snapshot) else null
         val name = PaymentApps.names.getValue(pkg)
         runtime.pageRead(pkg, snapshot.text.length)
         val input = PaymentInput(pkg, "accessibility", "", snapshot.text, System.currentTimeMillis(), session, stablePageHash(snapshot.text))
         val parsed = PaymentParser.parse(input)
+        if (manual && Build.VERSION.SDK_INT >= 30 && runtime.allows(pkg, "ocr")) {
+            val fallback = parsed?.let { input.copy(eventKey = "page:$session:${it.pageIdentity(pkg)}") }
+            startOcr(snapshot, fallback ?: input, name, fallback)
+            return
+        }
         if (parsed != null) {
             val identity = parsed.pageIdentity(pkg)
-            if (identity == lastIdentity && !manual) { visualFrame?.recycle(); return }
+            if (identity == lastIdentity && !manual) return
             lastIdentity = identity
             val pageInput = input.copy(eventKey = "page:$session:$identity")
-            if ((!parsed.exactTime || parsed.merchant.isBlank()) && runtime.allows(pkg, "ocr")) {
-                val frame = visualFrame; visualFrame = null
-                startOcr(snapshot, pageInput, pkg, name, manual, visualFrame = frame, fallbackInput = pageInput)
-            } else {
-                runtime.reportPage(PageCapturePhase.SAVING, "已读取$name 账单，正在整理识别结果。", pkg)
-                runtime.submit(pageInput)
-            }
-            visualFrame?.recycle()
+            runtime.reportPage(PageCapturePhase.SAVING, "已读取$name 账单，正在整理识别结果。", pkg)
+            runtime.submit(pageInput)
             return
         }
         val possible = PaymentParser.possiblePage(pkg, snapshot.text)
@@ -462,12 +430,8 @@ class PaymentAccessibilityService : AccessibilityService() {
             if (lastIdentity.isNotBlank() && overlay.candidateId == null && !candidateSaving()) resetPage()
             val message = "已连接$name，等待当前页面内容加载。"
             runtime.reportPage(if (manual) PageCapturePhase.UNREADABLE else PageCapturePhase.WAITING, message, pkg)
-            if (manual) overlay.showTip("此页暂未提供可读文字；若这是账单详情，可尝试本机截图识别。", readAction = true)
+            if (manual) overlay.showTip("此页没有可读文字，可在自动记账设置中开启手动截图识别。")
             if (!manual && retry++ < 1) schedule(500)
-            if (manual || forceOcr) {
-                val frame = visualFrame; visualFrame = null
-                startOcr(snapshot, input, pkg, name, manual, forceOcr, frame)
-            }
         } else if (!possible) {
             if (lastIdentity.isNotBlank() && overlay.candidateId == null && !candidateSaving()) resetPage()
             runtime.reportPage(PageCapturePhase.NOT_BILL, "已读取$name 页面，等待打开已完成的单笔账单。", pkg)
@@ -475,78 +439,41 @@ class PaymentAccessibilityService : AccessibilityService() {
         } else {
             if (lastIdentity.isNotBlank() && overlay.candidateId == null && !candidateSaving()) resetPage()
             runtime.reportPage(PageCapturePhase.INCOMPLETE, "已读取$name 账单页面，但交易信息尚不完整。", pkg)
-            if (manual) overlay.showTip("账单信息尚不完整，可开启截图识别或稍后重试。", readAction = true)
+            if (manual) overlay.showTip("账单文字尚不完整，可在自动记账设置中开启手动截图识别。")
         }
-        if (!manual && !possible && !forceOcr) { visualFrame?.recycle(); return }
-        if (snapshot.text.isNotBlank()) {
-            val frame = visualFrame; visualFrame = null
-            startOcr(snapshot, input, pkg, name, manual, forceOcr, frame)
-        }
-        visualFrame?.recycle()
     }
 
+    @androidx.annotation.RequiresApi(30)
     private fun startOcr(
         snapshot: Snapshot,
         input: PaymentInput,
-        pkg: String,
         name: String,
-        manual: Boolean,
-        forceOcr: Boolean = false,
-        visualFrame: Bitmap? = null,
         fallbackInput: PaymentInput? = null
     ) {
-        if (!runtime.allows(pkg, "ocr")) {
-            visualFrame?.recycle()
-            fallbackInput?.let(runtime::submit)
-            if (manual) overlay.showTip("请先在自动记账设置中开启离线截图补充", force = true)
-            return
-        }
-        if (Build.VERSION.SDK_INT < 30) { visualFrame?.recycle(); fallbackInput?.let(runtime::submit); return }
-        if (!manual && forceOcr && visualFrame == null && visualProbeInFlight) {
-            forceOcrPending = true
-            return
-        }
-        if (SystemClock.elapsedRealtime() - lastOcr < if (manual) 1000L else AUTO_OCR_INTERVAL_MS) {
-            visualFrame?.recycle()
-            if (!manual && forceOcr) forceOcrPending = true
-            else fallbackInput?.let(runtime::submit)
-            return
-        }
-        forceOcrPending = false
-        lastOcr = SystemClock.elapsedRealtime()
+        val pkg = snapshot.pkg
         val pageSession = session
         val eventAtStart = lastPageEventAt
         processing = true
         runtime.reportPage(PageCapturePhase.OCR, "正在本机识别$name 账单图片。", pkg)
         scope.launch {
-            var bitmap: Bitmap? = visualFrame
+            var bitmap: Bitmap? = null
             try {
-                if (bitmap == null) {
-                    overlay.hiddenForScreenshot(true)
-                    val retryDelay = (screenshotRetryAfter - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                    if (retryDelay > 0L) delay(retryDelay)
-                    val sinceLastProbe = SystemClock.elapsedRealtime() - lastVisualProbeAt
-                    if (sinceLastProbe < VISUAL_POLL_INTERVAL_MS) delay(VISUAL_POLL_INTERVAL_MS - sinceLastProbe)
-                    delay(120)
-                    bitmap = screenshot(snapshot)
-                }
+                overlay.hiddenForScreenshot(true)
+                delay(120)
+                if (session != pageSession || !runtime.allows(pkg, "ocr")) return@launch
+                bitmap = screenshot(snapshot)
                 val image = bitmap ?: run {
                     if (runtime.pageStatus.value.phase == PageCapturePhase.OCR)
                         runtime.reportPage(PageCapturePhase.INCOMPLETE, "页面已变化或截图未完成，请重新打开账单详情。", pkg)
                     if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
                     return@launch
                 }
-                val capturedVisualSignature = visualFingerprint(image)
                 val lines = withContext(Dispatchers.Default) { ChineseOcrEngine().use { it.recognizeReceipt(image) } }
                 if (!samePage(snapshot) || session != pageSession || !runtime.allows(pkg, "ocr")) return@launch
-                if (snapshot.text.isBlank() || !PaymentParser.possiblePage(pkg, snapshot.text)) {
-                    val currentFrame = screenshot(snapshot, silent = true)
-                    if (currentFrame != null) {
-                        val currentVisualSignature = visualFingerprint(currentFrame)
-                        currentFrame.recycle()
-                        lastVisualSignature = currentVisualSignature
-                        if (visualDistance(capturedVisualSignature, currentVisualSignature) >= VISUAL_CHANGE_THRESHOLD) return@launch
-                    }
+                if (lastPageEventAt > eventAtStart && fallbackInput == null) {
+                    runtime.reportPage(PageCapturePhase.INCOMPLETE, "页面已变化，请重新点击识别。", pkg)
+                    overlay.showTip("页面已变化，请重新点击识别", force = true)
+                    return@launch
                 }
                 val text = lines.sortedWith(compareBy({ it.top }, { it.left })).joinToString("\n") { it.text }.take(12001)
                 val ocrInput = input.copy(source = "ocr", text = text)
@@ -560,13 +487,13 @@ class PaymentAccessibilityService : AccessibilityService() {
                 } else {
                     runtime.reportPage(PageCapturePhase.INCOMPLETE, "图片未识别到唯一的已完成交易，请打开单笔账单详情。", pkg)
                     if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
-                    if (manual) overlay.showTip("未识别到完整账单 · 请打开单笔交易详情", force = true)
+                    overlay.showTip("未识别到完整账单 · 请打开单笔交易详情", force = true)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 runtime.reportPage(PageCapturePhase.ERROR, "页面识图失败或受系统保护，可改用相册选图。", pkg)
                 if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
-                if (manual) overlay.showTip("当前页面无法识图，可使用相册选图", force = true)
+                overlay.showTip("当前页面无法识图，可使用相册选图", force = true)
             } finally {
                 bitmap?.recycle(); processing = false; overlay.hiddenForScreenshot(false)
                 if (!destroyed && lastPageEventAt > eventAtStart && runtime.preferences.enabled && runtime.preferences.pages)
@@ -591,11 +518,10 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
     @OptIn(ExperimentalCoroutinesApi::class)
     @androidx.annotation.RequiresApi(30)
-    private suspend fun screenshot(expected: Snapshot, silent: Boolean = false): Bitmap? = withTimeoutOrNull(5000) {
+    private suspend fun screenshot(expected: Snapshot): Bitmap? = withTimeoutOrNull(5000) {
         suspendCancellableCoroutine { continuation ->
             val callback = object : TakeScreenshotCallback {
                 override fun onSuccess(result: ScreenshotResult) {
-                    screenshotRetryAfter = 0L
                     val buffer = result.hardwareBuffer
                     var image: Bitmap? = null
                     try {
@@ -609,13 +535,11 @@ class PaymentAccessibilityService : AccessibilityService() {
                     if (continuation.isActive) continuation.resume(captured) { captured?.recycle() } else captured?.recycle()
                 }
                 override fun onFailure(errorCode: Int) {
-                    if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT)
-                        screenshotRetryAfter = SystemClock.elapsedRealtime() + SCREENSHOT_RETRY_DELAY_MS
-                    if (!silent) {
+                    if (continuation.isActive) {
                         runtime.reportPage(PageCapturePhase.ERROR, "系统未允许当前页面截图（$errorCode）。", expected.pkg)
                         overlay.showTip("系统未允许此页截图（$errorCode）", force = true)
+                        continuation.resume(null)
                     }
-                    if (continuation.isActive) continuation.resume(null)
                 }
             }
             if (!samePage(expected)) { continuation.resume(null); return@suspendCancellableCoroutine }
@@ -626,85 +550,6 @@ class PaymentAccessibilityService : AccessibilityService() {
     private fun samePage(expected: Snapshot): Boolean = snapshot()?.let {
         it.pkg == expected.pkg && it.window == expected.window && stablePageHash(it.text) == stablePageHash(expected.text) && it.structure == expected.structure
     } == true
-
-    private fun probeVisualPage(expected: Snapshot) {
-        if (Build.VERSION.SDK_INT < 30 || !runtime.allows(expected.pkg, "ocr") || processing || visualProbeInFlight ||
-            scheduledForceOcr || overlay.candidateId != null) return
-        val now = SystemClock.elapsedRealtime()
-        if (now < screenshotRetryAfter || now - lastVisualProbeAt < VISUAL_POLL_INTERVAL_MS) return
-        lastVisualProbeAt = now
-        visualProbeInFlight = true
-        scope.launch {
-            var frame: Bitmap? = null
-            try {
-                frame = screenshot(expected, silent = true)
-                val image = frame ?: return@launch
-                val signature = visualFingerprint(image)
-                val previous = lastVisualSignature
-                val changed = previous.isBlank() || visualDistance(previous, signature) >= VISUAL_CHANGE_THRESHOLD
-                if (!runtime.preferences.enabled || !runtime.preferences.pages || !runtime.allows(expected.pkg, "ocr")) return@launch
-                if (changed) {
-                    lastVisualSignature = signature
-                    clearPendingVisualFrame()
-                    pendingVisualFrame = image
-                    pendingVisualSnapshot = expected
-                    frame = null
-                    runtime.pagePoll(expected.pkg, pageChanged = true, source = "屏幕画面变化")
-                    lastPageEventAt = SystemClock.uptimeMillis()
-                    schedule(100L, forceOcr = true)
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
-                // Accessibility text and events remain active if visual probing is unavailable.
-            } finally {
-                frame?.recycle()
-                visualProbeInFlight = false
-            }
-        }
-    }
-
-    private fun visualFingerprint(bitmap: Bitmap): String {
-        val grid = VISUAL_GRID_SIZE
-        val top = (bitmap.height * 0.08f).toInt()
-        val bottom = (bitmap.height * 0.92f).toInt().coerceAtLeast(top + 1)
-        val signature = StringBuilder(grid * grid)
-        for (row in 0 until grid) {
-            val y = (top + (bottom - top) * (row + 0.5f) / grid).toInt().coerceIn(0, bitmap.height - 1)
-            for (column in 0 until grid) {
-                val x = ((column + 0.5f) * bitmap.width / grid).toInt().coerceIn(0, bitmap.width - 1)
-                val color = bitmap.getPixel(x, y)
-                val red = (android.graphics.Color.red(color) shr 5) and 0x07
-                val green = (android.graphics.Color.green(color) shr 5) and 0x07
-                val blue = (android.graphics.Color.blue(color) shr 5) and 0x07
-                signature.append(((red shl 6) or (green shl 3) or blue).toChar())
-            }
-        }
-        return signature.toString()
-    }
-
-    private fun visualDistance(first: String, second: String): Int {
-        if (first.length != second.length) return Int.MAX_VALUE
-        return first.indices.count { first[it] != second[it] }
-    }
-
-    private fun takePendingVisualFrame(expected: Snapshot): Bitmap? {
-        val frame = pendingVisualFrame ?: return null
-        val origin = pendingVisualSnapshot
-        pendingVisualFrame = null
-        pendingVisualSnapshot = null
-        if (origin == null || origin.pkg != expected.pkg || origin.window != expected.window ||
-            origin.structure != expected.structure || stablePageHash(origin.text) != stablePageHash(expected.text)) {
-            frame.recycle()
-            return null
-        }
-        return frame
-    }
-
-    private fun clearPendingVisualFrame() {
-        pendingVisualFrame?.recycle()
-        pendingVisualFrame = null
-        pendingVisualSnapshot = null
-    }
 
     private fun stablePageHash(text: String): String = fingerprint(text.lineSequence().map { it.trim() }
         .filter { it.isNotEmpty() && !Regex("^(?:[0-2]?\\d:[0-5]\\d(?::[0-5]\\d)?|\\d{1,3}%)$").matches(it) }
@@ -753,10 +598,9 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
     override fun onDestroy() {
         destroyed = true
-        clearPendingVisualFrame()
         runtime.preferences.unlisten(preferenceListener)
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(shortcut) }
-        handler.removeCallbacksAndMessages(null); scheduled = false; scheduledAt = 0L; scheduledForceOcr = false; shortcutTapPending = false
+        handler.removeCallbacksAndMessages(null); scheduled = false; scheduledAt = 0L; shortcutTapPending = false
 
         if (::overlay.isInitialized) overlay.clear()
         scope.cancel(); CaptureRuntime.pageConnection(false)
@@ -767,12 +611,7 @@ class PaymentAccessibilityService : AccessibilityService() {
 
     private companion object {
         const val PAGE_POLL_INTERVAL_MS = 300L
-        const val VISUAL_POLL_INTERVAL_MS = 600L
-        const val AUTO_OCR_INTERVAL_MS = 600L
-        const val SCREENSHOT_RETRY_DELAY_MS = 500L
         const val STABLE_PAGE_EXIT_MS = 600L
         const val CANDIDATE_PAGE_EXIT_MS = 400L
-        const val VISUAL_GRID_SIZE = 12
-        const val VISUAL_CHANGE_THRESHOLD = 10
     }
 }

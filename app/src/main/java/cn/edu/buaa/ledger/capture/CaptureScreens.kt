@@ -116,7 +116,7 @@ fun CaptureSettingsScreen() {
         OutlinedButton({ open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("无障碍设置") }
         TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "收起更多设置" else "更多设置") }
         if (Build.VERSION.SDK_INT >= 30) {
-            CaptureToggle("文字不足时使用本机 OCR", prefs.ocr, enabled && prefs.pages) { value ->
+            CaptureToggle("单击快捷图标时使用本机 OCR", prefs.ocr, enabled && prefs.pages) { value ->
                 prefs.ocr = value
                 refresh()
             }

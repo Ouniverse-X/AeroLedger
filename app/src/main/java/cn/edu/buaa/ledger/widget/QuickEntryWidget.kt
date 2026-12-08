@@ -6,12 +6,24 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import android.widget.Toast
 import cn.edu.buaa.ledger.MainActivity
 import cn.edu.buaa.ledger.R
 import cn.edu.buaa.ledger.domain.QuickEntry
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /** Static shortcuts: no database access, background polling or private amounts on the launcher. */
 class QuickEntryWidget:AppWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_PINNED) {
+            pins.tryEmit(Unit)
+            Toast.makeText(context, "快捷记账已添加到桌面", Toast.LENGTH_LONG).show()
+        } else {
+            super.onReceive(context, intent)
+        }
+    }
+
     override fun onUpdate(context:Context,manager:AppWidgetManager,ids:IntArray) {
         ids.forEach { id ->
             val views=RemoteViews(context.packageName,R.layout.widget_quick_entry)
@@ -24,5 +36,16 @@ class QuickEntryWidget:AppWidgetProvider() {
             }
             manager.updateAppWidget(id,views)
         }
+    }
+
+    companion object {
+        private const val ACTION_PINNED = "cn.edu.buaa.ledger.widget.QUICK_ENTRY_PINNED"
+        private val pins = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        internal val pinned = pins.asSharedFlow()
+
+        internal fun pinConfirmation(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 0, Intent(context, QuickEntryWidget::class.java).setAction(ACTION_PINNED),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 }
