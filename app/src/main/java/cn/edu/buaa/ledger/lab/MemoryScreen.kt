@@ -63,48 +63,12 @@ fun MemoryScreen(state: LabSnapshot, actions: LabActions, initialEntryId: String
         }
     }
 
-    editing?.let { draft ->
-        MemoryEditor(draft, state.entries, state.memories.any { it.id == draft.id }, onSave = { memory, date ->
-            actions.saveMemory(memory)
-            period = when {
-                selectedMonth != null || date !in recentStart..state.today && selectedYear == null -> YearMonth.from(date).toString()
-                selectedYear != null -> date.year.toString()
-                else -> period
-            }
-            editing = null
-        }, onDismiss = { editing = null })
-    }
-    state.memories.firstOrNull { it.id == openedId }?.let { memory ->
-        MemoryDetail(memory, state.entries, state.echoes, onOpenEntry = {
-            openedId = null
-            actions.openEntry(it)
-        }, onEcho = { actions.markEcho(it, 3) }, onEdit = {
-            editing = memory
-            openedId = null
-        }, onDelete = { deletingId = memory.id }, onDismiss = { openedId = null })
-    }
-    state.memories.firstOrNull { it.id == deletingId }?.let { memory ->
-        AlertDialog(
-            onDismissRequest = { deletingId = null },
-            title = { Text("删除这颗记忆？") },
-            text = { Text("星图将移除「${memory.title}」 关联账目仍可在账本中查看") },
-            confirmButton = {
-                TextButton({
-                    actions.deleteMemory(memory)
-                    openedId = null
-                    deletingId = null
-                }) { Text("确认删除", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton({ deletingId = null }) { Text("取消") } }
-        )
-    }
-
     LabPage {
         LabHero("按日期收藏校园日常", "校园记忆星图", "把日常连成星座\n点亮那些想记住的瞬间", LabTeal) {
             if (visible.isEmpty()) {
                 Text("这个时段还没有记忆", color = Color(0xFFCFE4EF), style = MaterialTheme.typography.bodySmall)
             } else {
-                MemorySky(visible.map { it.memory }, periodLabel) { openedId = it.id }
+                MemorySky(visible.map { it.memory }, periodLabel, openedId) { openedId = it.id }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(periodLabel, color = Color(0xFFCFE4EF),
@@ -160,6 +124,42 @@ fun MemoryScreen(state: LabSnapshot, actions: LabActions, initialEntryId: String
             }
         }
         Spacer(Modifier.height(4.dp))
+    }
+
+    editing?.let { draft ->
+        MemoryEditor(draft, state.entries, state.memories.any { it.id == draft.id }, onSave = { memory, date ->
+            actions.saveMemory(memory)
+            period = when {
+                selectedMonth != null || date !in recentStart..state.today && selectedYear == null -> YearMonth.from(date).toString()
+                selectedYear != null -> date.year.toString()
+                else -> period
+            }
+            editing = null
+        }, onDismiss = { editing = null })
+    }
+    state.memories.firstOrNull { it.id == openedId }?.let { memory ->
+        MemoryDetail(memory, state.entries, state.echoes, onOpenEntry = {
+            openedId = null
+            actions.openEntry(it)
+        }, onEcho = { actions.markEcho(it, 3) }, onEdit = {
+            editing = memory
+            openedId = null
+        }, onDelete = { deletingId = memory.id }, onDismiss = { openedId = null })
+    }
+    state.memories.firstOrNull { it.id == deletingId }?.let { memory ->
+        AlertDialog(
+            onDismissRequest = { deletingId = null },
+            title = { Text("删除这颗记忆？") },
+            text = { Text("星图将移除「${memory.title}」 关联账目仍可在账本中查看") },
+            confirmButton = {
+                TextButton({
+                    actions.deleteMemory(memory)
+                    openedId = null
+                    deletingId = null
+                }) { Text("确认删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ deletingId = null }) { Text("取消") } }
+        )
     }
 }
 
