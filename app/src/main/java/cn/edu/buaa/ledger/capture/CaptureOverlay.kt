@@ -109,7 +109,7 @@ class CaptureOverlay(private val service: AccessibilityService,
         handler.removeCallbacks(hideTip); hideTip.run(); dismissResult()
         val time = if (candidate.exactTime)
             Instant.ofEpochMilli(candidate.occurredAt).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        else "交易时间待识别"
+        else candidate.recognizedDate?.let { "$it · 时间待补充" } ?: "交易时间待识别"
         val needsTimeCompletion = !candidate.exactTime
         val panel = panel().apply {
             addView(label(if (candidate.duplicateOf != null) "疑似重复 · 仍可入账" else "识别成功 · 核对后入账", 18f)

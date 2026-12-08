@@ -18,9 +18,13 @@ data class CaptureCandidate(
     val tradeKey: String?, val warnings: String, val duplicateOf: String?,
     val status: String = "pending", val transactionId: String? = null
 ) {
+    @Ignore
+    var recognizedDate: java.time.LocalDate? = null
+
     fun draft(): EntryDraft {
         val transactionDate = if (exactTime) Instant.ofEpochMilli(occurredAt).atZone(ZoneId.systemDefault()) else null
-        return EntryDraft(id = id, amount = LedgerRules.money(amountCents), date = transactionDate?.toLocalDate()?.toString().orEmpty(),
+        return EntryDraft(id = id, amount = LedgerRules.money(amountCents),
+            date = (transactionDate?.toLocalDate() ?: recognizedDate)?.toString().orEmpty(),
             type = type, category = category, note = merchant, source = "auto_$source",
             sourceText = "$platform · ${if (source == "ocr") "页面识图" else "页面文字"}",
             transactionTime = transactionDate?.toLocalTime()?.withSecond(0)?.withNano(0)?.toString().orEmpty(),
@@ -75,7 +79,7 @@ class CaptureRepository(private val ledger: LedgerRepository) {
             parsed.merchant, parsed.occurredAt, input.capturedAt, parsed.exactTime, parsed.category, tradeKey,
             parsed.warnings,
             saved?.let { "transaction:${it.id}" }
-        )
+        ).also { it.recognizedDate = parsed.transactionDate }
     }
 
     suspend fun confirmDirect(candidate: CaptureCandidate, entry: TransactionEntity): String = db.withTransaction {

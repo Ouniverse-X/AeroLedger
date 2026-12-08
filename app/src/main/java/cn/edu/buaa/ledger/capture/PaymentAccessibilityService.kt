@@ -21,6 +21,7 @@ import cn.edu.buaa.ledger.R
 import cn.edu.buaa.ledger.data.AppearanceStore
 import cn.edu.buaa.ledger.data.TransactionEntity
 import cn.edu.buaa.ledger.recognition.ChineseOcrEngine
+import cn.edu.buaa.ledger.recognition.ReceiptLayout
 import cn.edu.buaa.ledger.recognition.recognizeReceipt
 import kotlinx.coroutines.*
 import java.time.LocalDate
@@ -214,11 +215,15 @@ class PaymentAccessibilityService : AccessibilityService() {
                 // Do not pop an old result over another app or another page.
                 val snapshot = snapshot()
                 if (result.input.sessionKey != session || snapshot?.pkg != result.input.packageName) return@collect
-                val current = PaymentParser.parse(result.input.copy(text = snapshot.text))
+                val current = PaymentParser.parse(result.input.copy(source = "accessibility", text = snapshot.text))
                 val recognized = PaymentParser.parse(result.input)
-                val sameBill = if (current != null && recognized != null)
-                    sameRecognizedPage(current, recognized)
-                else stablePageHash(snapshot.text) == result.input.originPageHash
+                val sameSnapshot = stablePageHash(snapshot.text) == result.input.originPageHash
+                val sameBill = when {
+                    result.input.source == "ocr" -> sameSnapshot && recognized != null &&
+                        (current == null || current.amountCents == recognized.amountCents && current.type == recognized.type)
+                    current != null && recognized != null -> sameRecognizedPage(current, recognized)
+                    else -> sameSnapshot
+                }
                 if (!sameBill) return@collect
                 runtime.reportPage(PageCapturePhase.RECOGNIZED,
                     if (item.duplicateOf != null) "发现相似账目；仍可重复入账。" else "已识别到账单，核对后直接入账。",
@@ -489,8 +494,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                     ocrWorker = worker
                     try {
                         val lines = worker.await() ?: return@retryManualOcr null
-                        val text = lines.sortedWith(compareBy({ it.top }, { it.left }))
-                            .joinToString("\n") { it.text }.take(12001)
+                        val text = ReceiptLayout().singlePaymentText(lines) ?: return@retryManualOcr null
                         val ocrInput = input.copy(source = "ocr", text = text)
                         val recognized = PaymentParser.parse(ocrInput) ?: return@retryManualOcr null
                         val identity = recognized.pageIdentity(pkg)

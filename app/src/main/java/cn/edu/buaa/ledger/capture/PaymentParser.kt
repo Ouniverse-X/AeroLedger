@@ -3,6 +3,7 @@ package cn.edu.buaa.ledger.capture
 import cn.edu.buaa.ledger.LedgerRules
 import cn.edu.buaa.ledger.domain.CampusParser
 import java.security.MessageDigest
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -25,7 +26,8 @@ data class PaymentInput(
 data class ParsedPayment(
     val platform: String, val amountCents: Long, val type: String, val kind: String,
     val merchant: String, val occurredAt: Long, val exactTime: Boolean,
-    val tradeId: String, val category: String, val warnings: String
+    val tradeId: String, val category: String, val warnings: String,
+    val transactionDate: LocalDate? = null
 )
 
 fun fingerprint(text: String): String = MessageDigest.getInstance("SHA-256")
@@ -39,8 +41,24 @@ object PaymentParser {
     private val labelled = Regex("(?:实际支付|实付金额|实付款|支付金额|付款金额|收款金额|到账金额|退款金额|消费金额|交易金额|扣款金额|转账金额|入账金额|支出人民币|收入人民币|消费人民币|扣款人民币|入账人民币)[：:\\s]*[¥￥]?\\s*" + number)
     private val currency = Regex("(?<![−-])[¥￥]\\s*" + number + "|(?<![0-9.,+−-])" + number + "\\s*元")
     private val timeLabel = Regex("支付时间|付款时间|交易时间|收款时间|退款时间|到账时间|转账时间")
-    private val fullDateTime = Regex("(20\\d{2})\\s*[年/-]\\s*(\\d{1,2})\\s*[月/-]\\s*(\\d{1,2})\\s*日?\\s*((?:[01]?\\d|2[0-3])[:：][0-5]\\d(?:[:：][0-5]\\d)?)")
+    private const val datePattern = "(20\\d{2})[ \\t]*[年/.-][ \\t]*(\\d{1,2})[ \\t]*[月/.-][ \\t]*(\\d{1,2})(?!\\d)[ \\t]*日?"
+    private val fullDateTime = Regex("$datePattern\\s*((?:[01]?\\d|2[0-3])[ \\t]*[:：][ \\t]*[0-5]\\d(?:[ \\t]*[:：][ \\t]*[0-5]\\d)?)")
     private val transactionListHeader = Regex("服务消息|支付消息|消息列表|账单列表|交易记录列表|支付记录列表")
+    private val englishLabels = listOf(
+        "Payment\\s+successful" to "支付成功", "Payment\\s+received" to "收款成功",
+        "Payment\\s+failed" to "支付失败", "Payment\\s+pending|Pending\\s+payment|Unpaid" to "待支付",
+        "Payment\\s+cancelled|Payment\\s+canceled" to "已取消",
+        "Refund\\s+successful" to "退款成功", "Refund\\s+pending" to "退款中",
+        "Payment[ \\t\\n]+Time" to "支付时间", "Transaction[ \\t\\n]+Time" to "交易时间",
+        "Payment[ \\t]+Amount" to "支付金额", "Transaction[ \\t]+Amount" to "交易金额",
+        "Transaction[ \\t]+Order[ \\t]+No\\.?" to "交易单号",
+        "Merchant(?=[：: \\t\\n]|$)(?![ \\t]+(?:Mini|Order))" to "商户"
+    ).map { (regex, replacement) -> Regex("\\b(?:$regex)", RegexOption.IGNORE_CASE) to replacement }
+
+    private fun normalize(text: String): String {
+        val cleaned = text.replace('\u00a0', ' ').replace('－', '-').replace('–', '-').replace('\r', '\n')
+        return englishLabels.fold(cleaned) { value, (label, replacement) -> label.replace(value, replacement) }.trim()
+    }
 
     fun isTransactionListPage(text: String): Boolean {
         if (transactionListHeader.containsMatchIn(text)) return true
@@ -50,18 +68,27 @@ object PaymentParser {
     }
 
     fun possiblePage(packageName: String, text: String): Boolean {
-        if (packageName !in PaymentApps.pagePackages || text.length > 12000 || failed.containsMatchIn(text)) return false
+        return packageName in PaymentApps.pagePackages && text.length <= 12000 && possiblePayment(normalize(text))
+    }
+
+    private fun possiblePayment(text: String): Boolean {
+        if (failed.containsMatchIn(text)) return false
         if (Regex("聊天信息|发送消息|按住说话|通讯录").containsMatchIn(text) || isTransactionListPage(text)) return false
         return completed.containsMatchIn(text) ||
             (Regex("账单详情|交易详情|支付详情").containsMatchIn(text) && Regex("交易完成|已完成").containsMatchIn(text))
     }
 
     fun parse(input: PaymentInput): ParsedPayment? {
-        val platform = PaymentApps.names[input.packageName] ?: return null
-        if (input.text.length > 12000) return null
-        val text = input.text.replace('\u00a0', ' ').replace('－', '-').replace('–', '-').trim()
+        if (input.packageName !in PaymentApps.pagePackages || input.source !in setOf("accessibility", "ocr")) return null
+        return parseReceipt(input.text, input.capturedAt, PaymentApps.names.getValue(input.packageName),
+            singleCapturedBill = input.source == "ocr")
+    }
+
+    internal fun parseReceipt(raw: String, capturedAt: Long, platform: String = "", singleCapturedBill: Boolean = true): ParsedPayment? {
+        if (raw.length > 12000) return null
+        val text = normalize(raw)
         if (failed.containsMatchIn(text) || Regex("共\\s*[2-9][0-9]*\\s*笔").containsMatchIn(text) || isTransactionListPage(text)) return null
-        if (input.source !in setOf("accessibility", "ocr") || !possiblePage(input.packageName, text)) return null
+        if (!possiblePayment(text)) return null
         if (Regex("USD|HKD|EUR|美元|港币|欧元|[€$]", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
         if (Regex("领取优惠券|限时福利|优惠券到账|点击领券").containsMatchIn(text) && !labelled.containsMatchIn(text)) return null
         val refund = Regex("退款成功|退款完成|已退款").containsMatchIn(text)
@@ -69,6 +96,7 @@ object PaymentParser {
         val transferSuccess = Regex("转账成功|转账完成|成功转账|已转账|提现成功|充值成功|还款成功").containsMatchIn(text)
         val expense = Regex("支付成功|付款成功|扣款成功|成功支付|成功付款|成功扣款|支出人民币|消费人民币|扣款人民币|一笔.{0,30}支出|向.{1,60}付款").containsMatchIn(text) || transferSuccess
         val signed = Regex("(?m)^\\s*([+−-])\\s*" + number + "\\s*(?:元)?\\s*$").findAll(text).toList()
+        if (singleCapturedBill && signed.size > 1) return null
         val signs = signed.map { if (it.groupValues[1] == "+") "income" else "expense" }.distinct()
         if (signs.size > 1 || !refund && (receiving && "expense" in signs || expense && "income" in signs)) return null
         val incoming = refund || receiving || signed.any { it.groupValues[1] == "+" }
@@ -100,12 +128,16 @@ object PaymentParser {
             else -> null
         }
         val explicitTime = timeMatch?.let { match -> runCatching {
-            val clock = match.groupValues[4].replace('：', ':')
+            val clock = match.groupValues[4].replace('：', ':').replace(Regex("\\s+"), "")
             val normalizedClock = if (clock.substringBefore(':').length == 1) "0$clock" else clock
             val time = java.time.LocalTime.parse(normalizedClock, DateTimeFormatter.ISO_LOCAL_TIME)
             LocalDateTime.of(java.time.LocalDate.of(match.groupValues[1].toInt(), match.groupValues[2].toInt(),
                 match.groupValues[3].toInt()), time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         }.getOrNull() }
+        val date = explicitTime?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+            ?: Regex("(?:$timeLabel)[：: \\t]*(?:\\n[ \\t]*)?$datePattern").findAll(text).mapNotNull {
+                runCatching { LocalDate.of(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3].toInt()) }.getOrNull()
+            }.distinct().toList().singleOrNull()
         val paymentContext = Regex("支付成功|付款成功|扣款成功|二维码付款|扫码付款|扫码支付|向.{1,60}付款").containsMatchIn(text)
         val kind = when {
             refund -> "refund"
@@ -129,8 +161,8 @@ object PaymentParser {
             if (kind == "refund") "退款：请核对原支出，避免同时冲减支出并记为收入。" else null,
             if (kind == "transfer") "转账、红包、充值或还款：请判断是否为实际收支，账户间转移可忽略。" else null
         ).joinToString("\n")
-        return ParsedPayment(platform, values.single(), type, kind, merchant, explicitTime ?: input.capturedAt,
-            explicitTime != null, tradeId, category, warnings)
+        return ParsedPayment(platform, values.single(), type, kind, merchant, explicitTime ?: capturedAt,
+            explicitTime != null, tradeId, category, warnings, date)
     }
 
     private fun merchant(text: String): String {

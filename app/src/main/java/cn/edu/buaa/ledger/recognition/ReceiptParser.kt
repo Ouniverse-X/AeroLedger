@@ -1,6 +1,7 @@
 package cn.edu.buaa.ledger.recognition
 
 import cn.edu.buaa.ledger.LedgerRules
+import cn.edu.buaa.ledger.capture.PaymentParser
 import cn.edu.buaa.ledger.domain.CampusParser
 import cn.edu.buaa.ledger.domain.EntryDraft
 import java.io.Serializable
@@ -53,6 +54,15 @@ class ReceiptParser {
 
     private fun extract(rows: List<ReceiptRow>, year: Int?): EntryDraft {
         val text = rows.joinToString("\n") { it.text }
+        PaymentParser.parseReceipt(text, capturedAt = 0L)?.let { payment ->
+            val zone = java.time.ZoneId.systemDefault()
+            val time = if (payment.exactTime) java.time.Instant.ofEpochMilli(payment.occurredAt).atZone(zone)
+                .toLocalTime().withSecond(0).withNano(0).toString() else ""
+            return EntryDraft(amount = LedgerRules.money(payment.amountCents), date = payment.transactionDate?.toString().orEmpty(),
+                type = payment.type, category = payment.category, note = payment.merchant, source = "image",
+                transactionTime = time, transactionZone = if (time.isBlank()) "" else zone.id,
+                prompts = payment.warnings.lines().drop(1))
+        }
         val warnings = mutableListOf<String>()
         val unpaid = failedOrCancelled.containsMatchIn(text) || (pending.containsMatchIn(text) || Regex("先用后付.*实付[：: ]*[¥￥]?0(?:\\D|$)").containsMatchIn(text)) && !Regex("已自动支付|已自动扣款|已通过.*扣款").containsMatchIn(text)
         val totalRows = rows.filter { Regex("总优惠|价格明细|实付款").containsMatchIn(it.text) && paid.containsMatchIn(it.text) }

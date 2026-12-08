@@ -8,6 +8,9 @@ internal data class ReceiptRow(val text: String, val top: Int, val bottom: Int)
 
 /** Joins aligned OCR pieces before associating labels and amounts. No platform templates. */
 internal class ReceiptLayout {
+    fun singlePaymentText(lines: List<OcrLine>): String? =
+        regions(rows(lines)).singleOrNull()?.joinToString("\n") { it.text }
+
     fun rows(lines: List<OcrLine>): List<ReceiptRow> {
         val groups = mutableListOf<MutableList<OcrLine>>()
         lines.sortedBy { it.top }.forEach { line ->
