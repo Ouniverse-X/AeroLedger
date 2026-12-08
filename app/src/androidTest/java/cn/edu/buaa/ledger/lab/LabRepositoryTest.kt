@@ -41,12 +41,16 @@ class LabRepositoryTest {
         ledger.dao.saveReview(ReviewEntity(month, "old review", "", 0))
         ledger.dao.saveReceipt(ImportReceipt("old-file", 1, old.id))
         repository.ensureDemo()
+        val originalDemo = repository.observe(LAB_DEMO).first()
+        val editedDemoScenario = originalDemo.scenarios.first().copy(title = "演示方案修改")
+        repository.saveScenario(editedDemoScenario)
         repository.saveWish(LabWish("old-wish", LAB_PERSONAL, "旧愿望", 200))
         repository.dao.setting(LabSetting("personal:digest", "true"))
+        val expectedDemo = repository.observe(LAB_DEMO).first()
         draftStore.save(cn.edu.buaa.ledger.domain.EntryDraft(id = "draft-test"))
 
         val header = "id,type,amount,date,category,note"
-        val first = "first,expense,12.50,$date,餐饮,午餐"
+        val first = "first,expense,12.50,$date,餐饮,微信 · 12:10:30 · 商户消费 · 支付成功 · 校园食堂 · 牛肉面"
         val second = "second,income,20,$date,生活费,转入"
         for (csv in listOf(header, "$header\n$first\n$first", "$header\n$first\nsecond,income,-20,$date,生活费,转入")) {
             assertTrue(runCatching { DemoReset.parse(csv) }.isFailure)
@@ -67,12 +71,13 @@ class LabRepositoryTest {
         assertEquals(setOf("first", "second"), ids)
         assertEquals(1, personal.scenarios.size)
         assertEquals(2, personal.memories.size)
+        assertEquals(setOf("牛肉面", "转入"), personal.memories.map { it.title }.toSet())
         assertTrue(personal.memories.all { memory -> LabRules.ids(memory.entryIds).all(ids::contains) })
         assertEquals("first", personal.echoes.single().entryId)
         assertTrue(personal.echoes.all { it.rating.isBlank() && it.reason.isBlank() })
         assertTrue(personal.wishes.isEmpty())
         assertTrue(personal.digestEnabled)
-        assertTrue(repository.observe(LAB_DEMO).first().entries.isEmpty())
+        assertEquals(expectedDemo, repository.observe(LAB_DEMO).first())
         assertNull(draftStore.read())
         assertNull(ledger.dao.budget(month))
         assertTrue(ledger.dao.observeReviews().first().isEmpty())
@@ -80,6 +85,37 @@ class LabRepositoryTest {
 
         repository.markEcho(LAB_PERSONAL, personal.entries.first { it.id == "first" })
         assertEquals(1, repository.observe(LAB_PERSONAL).first().echoes.size)
+    }
+
+    @Test fun previousCsvResetRecoversBuiltInExamplesOnce() = runBlocking {
+        val date = LocalDate.now()
+        val now = System.currentTimeMillis()
+        repository.ensureDemo(date, now)
+        val original = repository.observe(LAB_DEMO).first()
+        val db = labDb.openHelper.writableDatabase
+        for (table in listOf("lab_scenarios", "lab_memories", "lab_echoes", "lab_wishes", "lab_demo_entries")) {
+            db.execSQL("DELETE FROM $table")
+        }
+        repository.dao.setting(LabSetting("imported_demo", "1"))
+        val imported = TransactionEntity("first-import", "expense", 600, date.toEpochDay(), "food",
+            "微信 · 12:10 · 商户消费 · 支付成功 · 校园食堂 · 商品")
+        ledger.dao.saveTransaction(imported)
+        repository.saveWish(LabWish("personal-after-import", LAB_PERSONAL, "旧版导入后新建的愿望", 200))
+        val legacyMemory = LabMemory(id = "old-import-star", title = "${date.monthValue} 月餐饮账目",
+            date = date.toString(), entryIds = imported.id)
+        repository.dao.memory(legacyMemory)
+        repository.dao.memory(legacyMemory.copy(id = "renamed-star", title = "我的午餐记忆"))
+        val personal = repository.observe(LAB_PERSONAL).first()
+
+        repository.ensureDemo(date, now)
+        assertEquals(original, repository.observe(LAB_DEMO).first())
+        assertEquals(personal.copy(memories = personal.memories.map {
+            if (it.id == legacyMemory.id) it.copy(title = "校园食堂") else it
+        }), repository.observe(LAB_PERSONAL).first())
+        val edited = original.scenarios.first().copy(title = "恢复后编辑的方案")
+        repository.saveScenario(edited)
+        repository.ensureDemo(date, now)
+        assertEquals(edited, repository.dao.scenario(edited.id))
     }
 
     @Test fun demoSeedingIsIdempotentAndDoesNotCreatePersonalTransactions() = runBlocking {

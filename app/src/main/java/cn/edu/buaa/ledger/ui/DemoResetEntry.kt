@@ -64,7 +64,7 @@ internal fun rememberDemoResetEntry(vm: LedgerViewModel, onComplete: (YearMonth)
             onDismissRequest = { if (!resetting) entries = null },
             title = { Text("清空并导入演示数据？") },
             text = {
-                Text("已校验 ${preview.size} 笔账目。确认后将删除现有账目、预算、计划、草稿、回顾和实验室记录，撤销旧提醒，并导入新账目。此操作无法撤销。主题、设置和权限会保留。")
+                Text("已校验 ${preview.size} 笔账目。确认后将清空个人账目、预算、计划、草稿、回顾和「我的账本」里的实验室记录，撤销旧提醒，再导入新账目。此操作无法撤销。「校园故事」、主题、设置和权限会保留。")
             },
             confirmButton = {
                 TextButton(onClick = {

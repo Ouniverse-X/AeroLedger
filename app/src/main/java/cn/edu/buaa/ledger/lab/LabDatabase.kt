@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT * FROM lab_settings") fun settings(): Flow<List<LabSetting>>
     @Query("SELECT * FROM lab_demo_entries ORDER BY date DESC") fun demoEntries(): Flow<List<LabDemoEntry>>
     @Query("SELECT * FROM lab_settings WHERE `key`=:key") suspend fun setting(key: String): LabSetting?
+    @Query("DELETE FROM lab_settings WHERE `key`=:key") suspend fun deleteSetting(key: String)
     @Query("SELECT * FROM lab_wishes WHERE id=:id") suspend fun wish(id: String): LabWish?
     @Query("SELECT * FROM lab_scenarios WHERE id=:id") suspend fun scenario(id: String): LabScenario?
     @Query("SELECT * FROM lab_memories WHERE id=:id") suspend fun memory(id: String): LabMemory?

@@ -11,7 +11,13 @@ import java.time.*
 class LabRepository(val database: LabDatabase, private val ledger: LedgerRepository) {
     val dao = database.lab()
     suspend fun ensureDemo(today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()) = database.withTransaction {
-        if (dao.setting("imported_demo") != null) return@withTransaction
+        // The first CSV reset removed the examples but left both seed markers behind.
+        if (dao.setting("imported_demo")?.value == "1") {
+            dao.deleteSetting("demo_seed_v1")
+            dao.deleteSetting("demo_memory_seed_v2")
+            renameImportedMemories()
+            dao.setting(LabSetting("imported_demo", "2"))
+        }
         if (dao.setting("demo_seed_v1") == null) {
             val seed = LabFixtures.create(today, now)
             seed.entries.forEach { dao.demoEntry(it) }
@@ -31,13 +37,27 @@ class LabRepository(val database: LabDatabase, private val ledger: LedgerReposit
             dao.setting(LabSetting("demo_memory_seed_v2", "1"))
         }
     }
-    internal suspend fun replaceDemoRecords(seed: DemoLabRecords) = database.withTransaction {
-        val db = database.openHelper.writableDatabase
-        for (table in listOf("lab_scenarios", "lab_memories", "lab_echoes", "lab_wishes", "lab_resolutions", "lab_demo_entries")) {
-            db.execSQL("DELETE FROM $table")
+
+    private suspend fun renameImportedMemories() {
+        val categories = campusCategories.associate { it.code to it.name }
+        val entries = ledger.dao.transactions().associateBy { it.id }
+        for (memory in dao.memories(LAB_PERSONAL).first()) {
+            val category = categories[memory.category] ?: continue
+            val month = LocalDate.parse(memory.date).monthValue
+            if (memory.title != "$month 月${category}账目" || memory.note.isNotBlank()) continue
+            val linked = LabRules.ids(memory.entryIds).mapNotNull { entries[it]?.labEntry() }
+            if (linked.isNotEmpty()) dao.memory(memory.copy(title = DemoLabRecords.memoryTitle(linked, memory.category)))
         }
-        db.execSQL("DELETE FROM lab_settings WHERE `key` = 'digest:last_week'")
-        dao.setting(LabSetting("imported_demo", "1"))
+    }
+
+    internal suspend fun replaceDemoRecords(seed: DemoLabRecords) = database.withTransaction {
+        ensureDemo()
+        val db = database.openHelper.writableDatabase
+        for (table in listOf("lab_scenarios", "lab_memories", "lab_echoes", "lab_wishes", "lab_resolutions")) {
+            db.execSQL("DELETE FROM $table WHERE dataset = ?", arrayOf(LAB_PERSONAL))
+        }
+        dao.deleteSetting("digest:last_week")
+        dao.setting(LabSetting("imported_demo", "2"))
         seed.scenarios.forEach { dao.scenario(it) }
         seed.memories.forEach { dao.memory(it) }
         seed.echoes.forEach { dao.echo(it) }
