@@ -36,6 +36,7 @@ class PaymentAccessibilityService : AccessibilityService() {
     private var currentPackage = ""
     private var lastIdentity = ""
     private var processing = false
+    private var ocrWorker: Job? = null
     private var scheduled = false
     private var scheduledAt = 0L
     private var lastPageEventAt = 0L
@@ -180,7 +181,7 @@ class PaymentAccessibilityService : AccessibilityService() {
             overlay.showTip("页面识别已关闭 · 双击悬浮图标开启", force = true)
             return
         }
-        if (processing) {
+        if (processing || ocrWorker?.isCompleted == false) {
             overlay.showTip("正在识别当前账单，请稍候", force = true)
             return
         }
@@ -456,46 +457,71 @@ class PaymentAccessibilityService : AccessibilityService() {
         processing = true
         runtime.reportPage(PageCapturePhase.OCR, "正在本机识别$name 账单图片。", pkg)
         scope.launch {
-            var bitmap: Bitmap? = null
+            fun canContinue() = !destroyed && session == pageSession &&
+                !getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+                runtime.allows(pkg, "ocr") && samePage(snapshot)
             try {
                 overlay.hiddenForScreenshot(true)
-                delay(120)
-                if (session != pageSession || !runtime.allows(pkg, "ocr")) return@launch
-                bitmap = screenshot(snapshot)
-                val image = bitmap ?: run {
-                    if (runtime.pageStatus.value.phase == PageCapturePhase.OCR)
-                        runtime.reportPage(PageCapturePhase.INCOMPLETE, "页面已变化或截图未完成，请重新打开账单详情。", pkg)
-                    if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
-                    return@launch
+                val result = retryManualOcr(canContinue = ::canContinue) {
+                    delay(120L)
+                    if (!canContinue()) return@retryManualOcr null
+                    val image = try {
+                        screenshot(snapshot)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: RuntimeException) {
+                        null
+                    } ?: return@retryManualOcr null
+                    // ML Kit may still hold the bitmap after the session deadline.
+                    val worker = scope.async(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            withContext(Dispatchers.Default) {
+                                ChineseOcrEngine().use { it.recognizeReceipt(image) }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        } finally {
+                            image.recycle()
+                        }
+                    }
+                    ocrWorker = worker
+                    try {
+                        val lines = worker.await() ?: return@retryManualOcr null
+                        val text = lines.sortedWith(compareBy({ it.top }, { it.left }))
+                            .joinToString("\n") { it.text }.take(12001)
+                        val ocrInput = input.copy(source = "ocr", text = text)
+                        val recognized = PaymentParser.parse(ocrInput) ?: return@retryManualOcr null
+                        val identity = recognized.pageIdentity(pkg)
+                        ocrInput.copy(eventKey = input.eventKey.ifBlank { "page:$pageSession:$identity" }) to identity
+                    } finally {
+                        worker.cancel()
+                    }
                 }
-                val lines = withContext(Dispatchers.Default) { ChineseOcrEngine().use { it.recognizeReceipt(image) } }
-                if (!samePage(snapshot) || session != pageSession || !runtime.allows(pkg, "ocr")) return@launch
-                if (lastPageEventAt > eventAtStart && fallbackInput == null) {
-                    runtime.reportPage(PageCapturePhase.INCOMPLETE, "页面已变化，请重新点击识别。", pkg)
-                    overlay.showTip("页面已变化，请重新点击识别", force = true)
-                    return@launch
+                when (result) {
+                    is ManualOcrResult.Recognized -> {
+                        val (ocrInput, identity) = result.value
+                        if (input.eventKey.isBlank()) lastIdentity = identity
+                        runtime.reportPage(PageCapturePhase.SAVING, "图片识别完成，正在整理识别结果。", pkg)
+                        runtime.submit(ocrInput)
+                    }
+                    ManualOcrResult.TimedOut -> if (canContinue()) {
+                        if (fallbackInput != null) {
+                            runtime.reportPage(PageCapturePhase.SAVING, "截图识别超时，正在整理已读取的账单文字。", pkg)
+                            runtime.submit(fallbackInput)
+                        } else {
+                            runtime.reportPage(PageCapturePhase.INCOMPLETE, "截图识别超时，请确认是单笔账单详情后重新点击。", pkg)
+                        }
+                        overlay.showTip("截图识别超时，可重新点击或改用相册选图", force = true)
+                    }
+                    ManualOcrResult.Stopped -> if (session == pageSession && runtime.allows(pkg, "ocr")) {
+                        runtime.reportPage(PageCapturePhase.INCOMPLETE, "已离开原账单页面，识别已停止。", pkg)
+                    }
                 }
-                val text = lines.sortedWith(compareBy({ it.top }, { it.left })).joinToString("\n") { it.text }.take(12001)
-                val ocrInput = input.copy(source = "ocr", text = text)
-                val recognized = PaymentParser.parse(ocrInput)
-                if (recognized != null) {
-                    val identity = recognized.pageIdentity(pkg)
-                    val eventKey = input.eventKey.ifBlank { "page:$pageSession:$identity" }
-                    if (input.eventKey.isBlank()) lastIdentity = identity
-                    runtime.reportPage(PageCapturePhase.SAVING, "图片识别完成，正在整理识别结果。", pkg)
-                    runtime.submit(ocrInput.copy(eventKey = eventKey))
-                } else {
-                    runtime.reportPage(PageCapturePhase.INCOMPLETE, "图片未识别到唯一的已完成交易，请打开单笔账单详情。", pkg)
-                    if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
-                    overlay.showTip("未识别到完整账单 · 请打开单笔交易详情", force = true)
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
-                runtime.reportPage(PageCapturePhase.ERROR, "页面识图失败或受系统保护，可改用相册选图。", pkg)
-                if (samePage(snapshot)) fallbackInput?.let(runtime::submit)
-                overlay.showTip("当前页面无法识图，可使用相册选图", force = true)
             } finally {
-                bitmap?.recycle(); processing = false; overlay.hiddenForScreenshot(false)
+                processing = false
+                overlay.hiddenForScreenshot(false)
                 if (!destroyed && lastPageEventAt > eventAtStart && runtime.preferences.enabled && runtime.preferences.pages)
                     schedule(120)
             }
@@ -518,14 +544,14 @@ class PaymentAccessibilityService : AccessibilityService() {
     }
     @OptIn(ExperimentalCoroutinesApi::class)
     @androidx.annotation.RequiresApi(30)
-    private suspend fun screenshot(expected: Snapshot): Bitmap? = withTimeoutOrNull(5000) {
+    private suspend fun screenshot(expected: Snapshot): Bitmap? = withTimeoutOrNull(1_200L) {
         suspendCancellableCoroutine { continuation ->
             val callback = object : TakeScreenshotCallback {
                 override fun onSuccess(result: ScreenshotResult) {
                     val buffer = result.hardwareBuffer
                     var image: Bitmap? = null
                     try {
-                        if (samePage(expected) && runtime.allows(expected.pkg, "ocr")) {
+                        if (continuation.isActive && samePage(expected) && runtime.allows(expected.pkg, "ocr")) {
                             val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
                             try { image = hardware?.copy(Bitmap.Config.ARGB_8888, false) } finally { hardware?.recycle() }
                         }
@@ -535,11 +561,7 @@ class PaymentAccessibilityService : AccessibilityService() {
                     if (continuation.isActive) continuation.resume(captured) { captured?.recycle() } else captured?.recycle()
                 }
                 override fun onFailure(errorCode: Int) {
-                    if (continuation.isActive) {
-                        runtime.reportPage(PageCapturePhase.ERROR, "系统未允许当前页面截图（$errorCode）。", expected.pkg)
-                        overlay.showTip("系统未允许此页截图（$errorCode）", force = true)
-                        continuation.resume(null)
-                    }
+                    if (continuation.isActive) continuation.resume(null)
                 }
             }
             if (!samePage(expected)) { continuation.resume(null); return@suspendCancellableCoroutine }
