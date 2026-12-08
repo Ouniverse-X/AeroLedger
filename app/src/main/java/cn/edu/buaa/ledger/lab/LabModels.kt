@@ -9,6 +9,9 @@ import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import kotlin.math.abs
 
+const val MAX_SIMULATION_WEEKS = 8
+const val DEFAULT_SIMULATION_WEEKS = 4
+
 const val LAB_DEMO = "demo"
 const val LAB_PERSONAL = "personal"
 fun labId() = UUID.randomUUID().toString()
@@ -20,7 +23,7 @@ data class LabEntry(val id: String, val type: String, val amountCents: Long, val
 data class LabScenario(@PrimaryKey val id: String = labId(), val dataset: String = LAB_PERSONAL,
     val title: String = "我的另一条航线", val month: String = YearMonth.now().toString(),
     val category: String = "food", val aFrequency: Int = 2, val aDeltaCents: Long = -1200,
-    val bFrequency: Int = 0, val bDeltaCents: Long = 0, val weeks: Int = 8, val note: String = "")
+    val bFrequency: Int = 0, val bDeltaCents: Long = 0, val weeks: Int = DEFAULT_SIMULATION_WEEKS, val note: String = "")
 
 @Entity(tableName = "lab_memories")
 data class LabMemory(@PrimaryKey val id: String = labId(), val dataset: String = LAB_PERSONAL,
@@ -72,7 +75,7 @@ data class EchoSummary(val answered: Int, val willing: Int, val neutral: Int, va
 object LabRules {
     fun project(monthExpense: Long, monthDays: Int, aFrequency: Int, aDeltaCents: Long,
         bFrequency: Int, bDeltaCents: Long, weeks: Int): LabProjection {
-        require(monthExpense >= 0 && monthDays in 28..31 && weeks in 1..24) { "请选择有效月份和 1～24 周" }
+        require(monthExpense >= 0 && monthDays in 28..31 && weeks in 1..MAX_SIMULATION_WEEKS) { "请选择有效月份和 1～8 周" }
         require(aFrequency in 0..30 && bFrequency in 0..30 && abs(aDeltaCents) <= 99999999L && abs(bDeltaCents) <= 99999999L) { "每周次数需为 0～30 次 单次调整不超过 999999.99 元" }
         val base = BigDecimal.valueOf(monthExpense).multiply(BigDecimal.valueOf(weeks * 7L))
             .divide(BigDecimal.valueOf(monthDays.toLong()), 0, RoundingMode.HALF_UP).longValueExact()
@@ -83,6 +86,13 @@ object LabRules {
     fun ready(dueAt: Long, now: Long = System.currentTimeMillis()) = now >= dueAt
     fun ids(encoded: String) = encoded.split('|').filter(String::isNotBlank).distinct()
     fun echoSummary(echoes: List<LabEcho>, since: Long): EchoSummary {
+    fun projectByWeek(monthExpense: Long, monthDays: Int, aFrequency: Int, aDeltaCents: Long,
+        bFrequency: Int, bDeltaCents: Long, weeks: Int): List<LabProjection> {
+        require(weeks in 1..MAX_SIMULATION_WEEKS)
+        return listOf(LabProjection(0, 0, 0, 0, false, false)) + (1..weeks).map { week ->
+            project(monthExpense, monthDays, aFrequency, aDeltaCents, bFrequency, bDeltaCents, week)
+        }
+    }
         val answered = echoes.filter { it.rating in listOf("willing", "neutral", "unwilling") && it.answeredAt >= since }
         return EchoSummary(answered.size, answered.count { it.rating == "willing" }, answered.count { it.rating == "neutral" },
             answered.count { it.rating == "unwilling" }, answered.filter { it.rating == "willing" }.sumOf { it.amountCents })

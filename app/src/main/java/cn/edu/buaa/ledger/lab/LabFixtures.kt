@@ -29,7 +29,7 @@ object LabFixtures {
         val scenario = listOf(
             LabScenario("demo-scenario-tea", LAB_DEMO, "两杯奶茶 换一条散步路线", month.toString(), "food", 2, -1200, 0, 0, 8, "每周两次 每次少花 12 元；另一条航线保持原样\n8 周的模拟差额是 192 元"),
             LabScenario("demo-scenario-travel", LAB_DEMO, "给周末留一场城市漫游", month.minusMonths(1).toString(), "transport", 1, 1800, 1, 3600, 6, "比较每周一次地铁出行与更远的目的地 探索预算边界"),
-            LabScenario("demo-scenario-study", LAB_DEMO, "打印资料 还是借阅一本书", month.toString(), "study", 1, -1500, 2, -600, 12, "保存的是选择假设 不是收入 也不是已经省下的钱")
+            LabScenario("demo-scenario-study", LAB_DEMO, "打印资料 还是借阅一本书", month.toString(), "study", 1, -1500, 2, -600, 8, "保存的是选择假设 不是收入 也不是已经省下的钱")
         )
         val memories = (0..7).map { i ->
             val ago = (i * 5 / 7).coerceIn(0, 5)

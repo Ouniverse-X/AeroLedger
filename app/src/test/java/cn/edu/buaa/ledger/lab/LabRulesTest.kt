@@ -27,8 +27,15 @@ class LabRulesTest {
         assertEquals(p.baseline + 40000, p.routeA)
     }
     @Test fun invalidAssumptionsAreRejected() {
-        for (weeks in listOf(0, 25)) assertTrue(runCatching { LabRules.project(30000, 30, 2, -1200, 0, 0, weeks) }.isFailure)
+        for (weeks in listOf(0, 9, 25)) assertTrue(runCatching { LabRules.project(30000, 30, 2, -1200, 0, 0, weeks) }.isFailure)
         assertTrue(runCatching { LabRules.project(30000, 30, -1, -1200, 0, 0, 8) }.isFailure)
+    }
+    @Test fun weeklyRoutesStartAtZeroAndAccumulateAgainstTheSameMonth() {
+        val points = LabRules.projectByWeek(90000, 30, 2, -1200, 0, 0, 8)
+        assertEquals((0..8).toList(), points.map { it.weeks })
+        assertEquals((0..8).map { it * 18600L }, points.map { it.routeA })
+        assertEquals((0..8).map { it * 21000L }, points.map { it.routeB })
+        assertEquals(LabRules.project(90000, 30, 2, -1200, 0, 0, 8), points.last())
     }
     @Test fun fortyEightHourBoundaryIsInclusive() {
         val start = Instant.parse("2026-12-05T10:00:00Z").toEpochMilli()

@@ -2,6 +2,7 @@ package cn.edu.buaa.ledger.lab
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
@@ -41,9 +41,8 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
             .mapValues { (_, entries) -> entries.sumOf { it.amountCents } }
     }
     val defaultMonth = months.firstOrNull { it in expenses } ?: months.firstOrNull()
-    val demoScenario = state.scenarios.firstOrNull { it.id == "demo-scenario-tea" }
-    val defaultScenario = remember(state.dataset, demoScenario, defaultMonth) {
-        demoScenario ?: LabScenario(dataset = state.dataset, month = defaultMonth?.toString().orEmpty())
+    val defaultScenario = remember(state.dataset, defaultMonth) {
+        LabScenario(dataset = state.dataset, month = defaultMonth?.toString().orEmpty())
     }
     var openedId by rememberSaveable(state.dataset) { mutableStateOf(defaultScenario.id) }
     var title by rememberSaveable(state.dataset) { mutableStateOf(defaultScenario.title) }
@@ -53,16 +52,15 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
     var bFrequency by rememberSaveable(state.dataset) { mutableIntStateOf(defaultScenario.bFrequency) }
     var aAmount by rememberSaveable(state.dataset) { mutableStateOf(LabRules.money(defaultScenario.aDeltaCents)) }
     var bAmount by rememberSaveable(state.dataset) { mutableStateOf(LabRules.money(defaultScenario.bDeltaCents)) }
-    var weeks by rememberSaveable(state.dataset) { mutableIntStateOf(defaultScenario.weeks) }
+    var selectedWeeks by rememberSaveable(state.dataset) { mutableIntStateOf(defaultScenario.weeks) }
+    val weeks = selectedWeeks.coerceIn(1, MAX_SIMULATION_WEEKS)
     var note by rememberSaveable(state.dataset) { mutableStateOf(defaultScenario.note) }
     var savedOpen by rememberSaveable(state.dataset) { mutableStateOf(false) }
     var calculationExpanded by rememberSaveable(state.dataset) { mutableStateOf(false) }
     var deletingId by rememberSaveable(state.dataset) { mutableStateOf<String?>(null) }
     var saveError by rememberSaveable(state.dataset) { mutableStateOf<String?>(null) }
-    var waitingForDemo by rememberSaveable(state.dataset) { mutableStateOf(state.demo && demoScenario == null) }
 
     fun edit(change: () -> Unit) {
-        waitingForDemo = false
         saveError = null
         change()
     }
@@ -76,25 +74,25 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
         aAmount = LabRules.money(scenario.aDeltaCents)
         bFrequency = scenario.bFrequency
         bAmount = LabRules.money(scenario.bDeltaCents)
-        weeks = scenario.weeks
+        selectedWeeks = scenario.weeks.coerceIn(1, MAX_SIMULATION_WEEKS)
         note = scenario.note
     }
 
-    LaunchedEffect(demoScenario, defaultMonth) {
-        if (waitingForDemo && demoScenario != null) load(demoScenario)
-        else if (monthText.isBlank() && defaultMonth != null) monthText = defaultMonth.toString()
+    LaunchedEffect(defaultMonth) {
+        if (monthText.isBlank() && defaultMonth != null) monthText = defaultMonth.toString()
     }
 
     val month = months.firstOrNull { it.toString() == monthText }
     val monthExpense = month?.let(expenses::get) ?: 0L
     val aCents = remember(aAmount) { parseParallelAdjustment(aAmount) }
     val bCents = remember(bAmount) { parseParallelAdjustment(bAmount) }
-    val projection = remember(month, monthExpense, aFrequency, aCents, bFrequency, bCents, weeks) {
-        if (month == null || aCents == null || bCents == null) null
+    val weekly = remember(month, monthExpense, aFrequency, aCents, bFrequency, bCents, weeks) {
+        if (month == null || aCents == null || bCents == null) emptyList()
         else runCatching {
-            LabRules.project(monthExpense, month.lengthOfMonth(), aFrequency, aCents, bFrequency, bCents, weeks)
-        }.getOrNull()
+            LabRules.projectByWeek(monthExpense, month.lengthOfMonth(), aFrequency, aCents, bFrequency, bCents, weeks)
+        }.getOrDefault(emptyList())
     }
+    val projection = weekly.lastOrNull()
     val saved = state.scenarios.firstOrNull { it.id == openedId }
 
     if (savedOpen) {
@@ -106,6 +104,7 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
                     if (state.scenarios.isEmpty()) Text("保存当前的设置后 就能从这里重新打开")
                     state.scenarios.forEach { scenario ->
                         LabCard(scenario.title, "${scenario.month} · ${categoryName(scenario.category)} · ${scenario.weeks} 周") {
+                            if (scenario.weeks > MAX_SIMULATION_WEEKS) Text("打开后按 8 周模拟。", style = MaterialTheme.typography.bodySmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton({ load(scenario); savedOpen = false }) { Text("打开方案") }
                                 TextButton({ deletingId = scenario.id }) { Text("删除") }
@@ -137,11 +136,7 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
     LabPage {
         LabHero("两种选择 同一份账本", "平行宇宙账本", "从这个月出发\n看看另一种选择会怎样") {
             if (projection != null) {
-                ParallelFlightChart(projection)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("第 0 周", style = MaterialTheme.typography.labelSmall, color = BaselineGray)
-                    Text("第 $weeks 周", style = MaterialTheme.typography.labelSmall, color = BaselineGray)
-                }
+                ParallelFlightChart(weekly)
                 ParallelResult("基准", projection.baseline, BaselineGray)
                 ParallelResult("航线 A", projection.routeA, RouteABlue, projection.savedA)
                 ParallelResult("航线 B", projection.routeB, RouteBCyan, projection.savedB)
@@ -169,13 +164,13 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
                 Text("模拟周期", color = BaselineGray, style = MaterialTheme.typography.labelMedium)
                 Text("$weeks 周", color = Color.White, style = MaterialTheme.typography.labelMedium)
             }
-            Slider(weeks.coerceIn(1, 24).toFloat(), { edit { weeks = it.roundToInt() } },
-                Modifier.semantics { contentDescription = "模拟周期" }, valueRange = 1f..24f, steps = 22,
+            Slider(weeks.toFloat(), { edit { selectedWeeks = it.roundToInt() } },
+                Modifier.semantics { contentDescription = "模拟周期" }, valueRange = 1f..MAX_SIMULATION_WEEKS.toFloat(), steps = MAX_SIMULATION_WEEKS - 2,
                 colors = SliderDefaults.colors(thumbColor = RouteABlue, activeTrackColor = RouteABlue,
                     inactiveTrackColor = Color.White.copy(alpha = .18f)))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("1 周", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
-                Text("24 周", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
+                Text("$MAX_SIMULATION_WEEKS 周", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
             }
         }
 
@@ -242,8 +237,7 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
                     else -> null
                 }
                 if (saveError == null && candidate != null) {
-                    waitingForDemo = false
-                    actions.saveScenario(candidate)
+                                actions.saveScenario(candidate)
                 }
             }, Modifier.fillMaxWidth(), enabled = !alreadySaved) {
                 Text(if (alreadySaved) "已保存" else if (saved != null) "保存修改" else "保存方案")
@@ -327,41 +321,64 @@ private fun ParallelResult(label: String, cents: Long, color: Color, difference:
 }
 
 @Composable
-private fun ParallelFlightChart(projection: LabProjection) {
-    val maxAmount = maxOf(projection.baseline, projection.routeA, projection.routeB, 1L).toDouble()
-    Canvas(Modifier.fillMaxWidth().height(142.dp).background(
-        Brush.verticalGradient(listOf(Color(0xFF203552), Color(0xFF13233C))), RoundedCornerShape(13.dp)
-    )) {
-        val start = Offset(14.dp.toPx(), size.height - 16.dp.toPx())
-        val endX = size.width - 16.dp.toPx()
-        val graphHeight = (start.y - 16.dp.toPx()).coerceAtLeast(0f)
-        fun endpoint(amount: Long) = Offset(endX, start.y - graphHeight * (amount / maxAmount).toFloat())
+private fun ParallelFlightChart(weekly: List<LabProjection>) {
+    val maximum = weekly.maxOf { maxOf(it.routeA, it.routeB) }.coerceAtLeast(100L)
+    val graphHeight = 144.dp
+    val axisWidth = 82.dp
+    val top = 12.dp
+    val bottom = 12.dp
+    val scroll = rememberScrollState()
 
-        repeat(5) { i ->
-            val x = start.x + (endX - start.x) * i / 4f
-            drawLine(Color.White.copy(alpha = .12f), Offset(x, start.y - graphHeight), Offset(x, start.y), 1.dp.toPx())
-            val y = start.y - graphHeight * i / 4f
-            drawLine(Color.White.copy(alpha = .08f), Offset(start.x, y), Offset(endX, y), 1.dp.toPx())
+    Row(Modifier.fillMaxWidth().background(
+        Brush.verticalGradient(listOf(Color(0xFF203552), Color(0xFF13233C))),
+        RoundedCornerShape(13.dp)
+    )) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val cellWidth = (maxWidth / weekly.size).coerceAtLeast(48.dp)
+            val chartWidth = cellWidth * weekly.size
+            Column(Modifier.horizontalScroll(scroll)) {
+                Canvas(Modifier.width(chartWidth).height(graphHeight).semantics {
+                    contentDescription = weekly.joinToString("；") {
+                        "第 ${it.weeks} 周，航线 A ${LabRules.money(it.routeA)} 元，航线 B ${LabRules.money(it.routeB)} 元"
+                    }
+                }) {
+                    val plotHeight = size.height - top.toPx() - bottom.toPx()
+                    fun point(index: Int, amount: Long): Offset = Offset(
+                        cellWidth.toPx() * (index + .5f),
+                        top.toPx() + plotHeight * (1f - (amount.toDouble() / maximum).toFloat())
+                    )
+                    for (tick in 0..4) {
+                        val y = top.toPx() + plotHeight * tick / 4f
+                        drawLine(Color.White.copy(alpha = .14f), Offset(0f, y), Offset(size.width, y))
+                    }
+                    val routeB = weekly.mapIndexed { index, week -> point(index, week.routeB) }
+                    val routeA = weekly.mapIndexed { index, week -> point(index, week.routeA) }
+                    routeB.zipWithNext().forEach { (start, end) ->
+                        drawLine(RouteBCyan, start, end, 2.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                    routeA.zipWithNext().forEach { (start, end) ->
+                        drawLine(RouteABlue, start, end, 2.dp.toPx(), cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))
+                    }
+                    routeB.forEach { drawCircle(RouteBCyan, 3.5.dp.toPx(), it) }
+                    routeA.forEach { drawCircle(RouteABlue, 2.dp.toPx(), it) }
+                }
+                Row {
+                    weekly.forEach { week ->
+                        Box(Modifier.width(cellWidth).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                            Text("${week.weeks} 周", color = BaselineGray, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
         }
-        val aEnd = endpoint(projection.routeA)
-        val bEnd = endpoint(projection.routeB)
-        val baseEnd = endpoint(projection.baseline)
-        val betweenRoutes = Path().apply {
-            moveTo(start.x, start.y)
-            lineTo(aEnd.x, aEnd.y)
-            lineTo(bEnd.x, bEnd.y)
-            close()
-        }
-        drawPath(betweenRoutes, Brush.horizontalGradient(listOf(RouteABlue.copy(alpha = .02f), RouteBCyan.copy(alpha = .22f))))
-        drawLine(RouteBCyan, start, bEnd, 2.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(RouteABlue, start, aEnd, 1.5.dp.toPx(), cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 4.dp.toPx())))
-        drawLine(BaselineGray, start, baseEnd, 1.dp.toPx(), cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 5.dp.toPx())))
-        drawCircle(BaselineGray, 3.dp.toPx(), start)
-        listOf(baseEnd to BaselineGray, bEnd to RouteBCyan, aEnd to RouteABlue).forEach { (end, color) ->
-            drawCircle(color.copy(alpha = .18f), 7.dp.toPx(), end)
-            drawCircle(color, 2.5.dp.toPx(), end)
+        Column(Modifier.width(axisWidth).height(graphHeight).padding(horizontal = 5.dp),
+            verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
+            for (tick in 4 downTo 0) {
+                val cents = (maximum.toDouble() * tick / 4).toLong()
+                Text("¥ ${LabRules.money(cents)}", color = BaselineGray,
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
         }
     }
 }
