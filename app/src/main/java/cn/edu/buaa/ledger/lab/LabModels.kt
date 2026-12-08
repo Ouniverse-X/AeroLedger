@@ -8,6 +8,9 @@ import java.time.*
 import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.sqrt
+import kotlin.random.Random
 
 const val MAX_SIMULATION_WEEKS = 8
 const val DEFAULT_SIMULATION_WEEKS = 4
@@ -83,9 +86,6 @@ object LabRules {
         val b = base + bFrequency * bDeltaCents * weeks
         return LabProjection(weeks, base, a.coerceAtLeast(0), b.coerceAtLeast(0), a < 0, b < 0)
     }
-    fun ready(dueAt: Long, now: Long = System.currentTimeMillis()) = now >= dueAt
-    fun ids(encoded: String) = encoded.split('|').filter(String::isNotBlank).distinct()
-    fun echoSummary(echoes: List<LabEcho>, since: Long): EchoSummary {
     fun projectByWeek(monthExpense: Long, monthDays: Int, aFrequency: Int, aDeltaCents: Long,
         bFrequency: Int, bDeltaCents: Long, weeks: Int): List<LabProjection> {
         require(weeks in 1..MAX_SIMULATION_WEEKS)
@@ -93,6 +93,9 @@ object LabRules {
             project(monthExpense, monthDays, aFrequency, aDeltaCents, bFrequency, bDeltaCents, week)
         }
     }
+    fun ready(dueAt: Long, now: Long = System.currentTimeMillis()) = now >= dueAt
+    fun ids(encoded: String) = encoded.split('|').filter(String::isNotBlank).distinct()
+    fun echoSummary(echoes: List<LabEcho>, since: Long): EchoSummary {
         val answered = echoes.filter { it.rating in listOf("willing", "neutral", "unwilling") && it.answeredAt >= since }
         return EchoSummary(answered.size, answered.count { it.rating == "willing" }, answered.count { it.rating == "neutral" },
             answered.count { it.rating == "unwilling" }, answered.filter { it.rating == "willing" }.sumOf { it.amountCents })
@@ -103,12 +106,23 @@ object LabRules {
         if (!next.isAfter(local)) next = next.plusWeeks(1)
         return next.toInstant().toEpochMilli()
     }
+    internal fun starColumns(count: Int): Int = when (count) {
+        in 1..4 -> 2
+        in 5..9 -> 3
+        in 10..24 -> 6
+        else -> ceil(sqrt(count * 1.8)).toInt().coerceAtLeast(1)
+    }
+
     fun starPosition(id: String, index: Int, count: Int): Pair<Float, Float> {
-        val mixed = id.hashCode() * -1640531527
-        val hash = (mixed xor (mixed ushr 16)).toLong().and(0x7fffffff)
-        val x = .16f + (hash % 650).toFloat() / 1000f
-        val y = .15f + .7f * (index + .5f) / count.coerceAtLeast(1)
-        return x to y.coerceIn(.1f, .9f)
+        require(index in 0 until count)
+        val columns = starColumns(count)
+        val rows = (count + columns - 1) / columns
+        val row = index / columns
+        val column = if (row % 2 == 0) index % columns else columns - 1 - index % columns
+        val random = Random(id.hashCode())
+        val x = .045f + .91f * (column + .35f + random.nextFloat() * .30f) / columns
+        val y = (190f + 650f * (row + .24f + random.nextFloat() * .30f) / rows) / 900f
+        return x to y
     }
     fun detect(entries: List<LabEntry>, month: YearMonth, today: LocalDate = month.atEndOfMonth()): List<LabClue> {
         val expenses = entries.filter { it.type == "expense" && !it.date.isAfter(today) }

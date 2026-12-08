@@ -11,11 +11,24 @@ import java.time.*
 class LabRepository(val database: LabDatabase, private val ledger: LedgerRepository) {
     val dao = database.lab()
     suspend fun ensureDemo(today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()) = database.withTransaction {
-        if (dao.setting("demo_seed_v1") != null) return@withTransaction
-        val seed = LabFixtures.create(today, now)
-        seed.entries.forEach { dao.demoEntry(it) }; seed.scenarios.forEach { dao.scenario(it) }
-        seed.memories.forEach { dao.memory(it) }; seed.echoes.forEach { dao.echo(it) }; seed.wishes.forEach { dao.wish(it) }
-        dao.setting(LabSetting("demo_seed_v1", "1"))
+        if (dao.setting("demo_seed_v1") == null) {
+            val seed = LabFixtures.create(today, now)
+            seed.entries.forEach { dao.demoEntry(it) }
+            seed.scenarios.forEach { dao.scenario(it) }
+            seed.memories.forEach { dao.memory(it) }
+            seed.echoes.forEach { dao.echo(it) }
+            seed.wishes.forEach { dao.wish(it) }
+            dao.setting(LabSetting("demo_seed_v1", "1"))
+        }
+        if (dao.setting("demo_memory_seed_v2") == null) {
+            LabFixtures.extraMemories().forEach { memory ->
+                val entry = dao.demoEntry(memory.entryIds)
+                if (entry != null && dao.memory(memory.id) == null) {
+                    dao.memory(memory.copy(date = entry.date))
+                }
+            }
+            dao.setting(LabSetting("demo_memory_seed_v2", "1"))
+        }
     }
     fun observe(dataset: String): Flow<LabSnapshot> {
         requireDataset(dataset)

@@ -6,6 +6,33 @@ import java.time.*
 object LabFixtures {
     data class Seed(val entries: List<LabDemoEntry>, val scenarios: List<LabScenario>,
         val memories: List<LabMemory>, val echoes: List<LabEcho>, val wishes: List<LabWish>)
+    fun extraMemories(): List<LabMemory> {
+        val stories = listOf(
+            Triple("社团演出", "排练到很晚，谢幕时却舍不得走。", "entertainment"),
+            Triple("北航的第一场雪", "从图书馆走到食堂，一路踩着新雪。", "food"),
+            Triple("期末复习", "打印完最后一份笔记，终于敢合上电脑。", "study"),
+            Triple("夜里的热豆浆", "降温那天，买了杯热豆浆再回宿舍。", "food"),
+            Triple("周末去看展", "把一张展览海报夹在了笔记本里。", "transport"),
+            Triple("宿舍小聚", "几个人拼了一桌，聊到食堂快关门。", "food"),
+            Triple("给自己的一束花", "路过花店，想给普通的一天拍张照。", "shopping"),
+            Triple("旧书摊的下午", "翻到一本写过批注的旧书。", "study"),
+            Triple("雨天赶课", "还是在上课铃响之前坐到了教室里。", "transport"),
+            Triple("电影散场以后", "从电影院出来，又绕着操场走了一圈。", "entertainment"),
+            Triple("第一次小组汇报", "最后一张幻灯片放完，大家一起松了口气。", "study"),
+            Triple("晚风里的散步", "从地铁站回来时，校园的灯刚亮。", "transport"),
+            Triple("和室友分电费", "第一次一起认真算宿舍的开销。", "bills"),
+            Triple("开学补给", "把清单上漏掉的小东西一次买齐了。", "shopping"),
+            Triple("迎新晚会", "隔着人群给台上的朋友挥了挥手。", "entertainment"),
+            Triple("第一份课后笔记", "在纸上写下这学期想学会的事情。", "study")
+        )
+        return stories.mapIndexed { index, (title, note, category) ->
+            val monthOffset = index * 5 / (stories.size - 1)
+            val entry = if (category == "food") "food-${index % 6}" else category
+            LabMemory("demo-memory-extra-$index", LAB_DEMO, title, note = note, category = category,
+                entryIds = "lab-$monthOffset-$entry")
+        }
+    }
+
     fun create(today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()): Seed {
         val month = YearMonth.from(today)
         val entries = mutableListOf<LabDemoEntry>()
