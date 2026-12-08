@@ -199,12 +199,6 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
                     Text(if (calculationExpanded) "收起说明" else "计算说明")
                 }
             }
-            ParallelOption("参考月份", monthText.ifBlank { "请选择" }, months.map { it.toString() }) { edit { monthText = it } }
-            val categories = campusCategories.filter { it.type == "expense" }.map { it.code }
-            ParallelOption("调整类别", category, categories, ::categoryName) { edit { category = it } }
-            if (month != null) {
-                LabSection("当月总支出", "¥ ${LabRules.money(monthExpense)}")
-            }
             if (calculationExpanded) {
                 Text("调整类别用于标记你想调整的消费，基准按参考月份的全部支出计算。",
                     style = MaterialTheme.typography.bodySmall)
@@ -216,6 +210,13 @@ fun ParallelScreen(state: LabSnapshot, actions: LabActions) {
                 Text(baselineFormula, style = MaterialTheme.typography.bodySmall)
                 Text("航线支出 = 基准支出 + 每周次数 × 单次调整额 × 周数",
                     style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+            }
+            ParallelOption("参考月份", monthText.ifBlank { "请选择" }, months.map { it.toString() }) { edit { monthText = it } }
+            val categories = campusCategories.filter { it.type == "expense" }.map { it.code }
+            ParallelOption("调整类别", category, categories, ::categoryName) { edit { category = it } }
+            if (month != null) {
+                LabSection("当月总支出", "¥ ${LabRules.money(monthExpense)}")
             }
         }
         ParallelRouteInput("航线 A", LabBlue, aFrequency, { edit { aFrequency = it } },
