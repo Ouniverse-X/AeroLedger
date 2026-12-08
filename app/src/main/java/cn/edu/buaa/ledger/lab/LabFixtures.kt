@@ -27,7 +27,7 @@ object LabFixtures {
         entries += LabDemoEntry("lab-duplicate-a", "expense", 600, duplicateDate, "transport", "去看展的地铁", "10:05")
         entries += LabDemoEntry("lab-duplicate-b", "expense", 600, duplicateDate, "transport", "返程还是同样的票价", "18:35")
         val scenario = listOf(
-            LabScenario("demo-scenario-tea", LAB_DEMO, "两杯奶茶 换一条散步路线", month.toString(), "food", 2, -1200, 0, 0, 8, "每周两次 每次少花12元；另一条航线保持原样\n8周的模拟差额是192元"),
+            LabScenario("demo-scenario-tea", LAB_DEMO, "两杯奶茶 换一条散步路线", month.toString(), "food", 2, -1200, 0, 0, 8, "每周两次 每次少花 12 元；另一条航线保持原样\n8 周的模拟差额是 192 元"),
             LabScenario("demo-scenario-travel", LAB_DEMO, "给周末留一场城市漫游", month.minusMonths(1).toString(), "transport", 1, 1800, 1, 3600, 6, "比较每周一次地铁出行与更远的目的地 探索预算边界"),
             LabScenario("demo-scenario-study", LAB_DEMO, "打印资料 还是借阅一本书", month.toString(), "study", 1, -1500, 2, -600, 12, "保存的是选择假设 不是收入 也不是已经省下的钱")
         )

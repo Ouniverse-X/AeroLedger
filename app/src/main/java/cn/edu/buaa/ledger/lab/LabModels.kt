@@ -72,8 +72,8 @@ data class EchoSummary(val answered: Int, val willing: Int, val neutral: Int, va
 object LabRules {
     fun project(monthExpense: Long, monthDays: Int, aFrequency: Int, aDeltaCents: Long,
         bFrequency: Int, bDeltaCents: Long, weeks: Int): LabProjection {
-        require(monthExpense >= 0 && monthDays in 28..31 && weeks in 1..24) { "请选择有效月份和1～24周" }
-        require(aFrequency in 0..30 && bFrequency in 0..30 && abs(aDeltaCents) <= 99999999L && abs(bDeltaCents) <= 99999999L) { "每周次数需为0～30次 单次调整不超过999999.99元" }
+        require(monthExpense >= 0 && monthDays in 28..31 && weeks in 1..24) { "请选择有效月份和 1～24 周" }
+        require(aFrequency in 0..30 && bFrequency in 0..30 && abs(aDeltaCents) <= 99999999L && abs(bDeltaCents) <= 99999999L) { "每周次数需为 0～30 次 单次调整不超过 999999.99 元" }
         val base = BigDecimal.valueOf(monthExpense).multiply(BigDecimal.valueOf(weeks * 7L))
             .divide(BigDecimal.valueOf(monthDays.toLong()), 0, RoundingMode.HALF_UP).longValueExact()
         val a = base + aFrequency * aDeltaCents * weeks
@@ -117,7 +117,7 @@ object LabRules {
             val amount = rows.sumOf { it.amountCents }
             if (previous <= 0 || amount * count < previous * 2 || amount * count - previous < 5000 * count) null
             else LabClue("change:$month:$category", "change", "这类消费 和往常有些不同",
-                "本月 ¥${money(amount)}；此前 ${historyMonths.size} 个有记录月份（${historyMonths.last()} 至 ${historyMonths.first()}）月均 ¥${money(average)}\n达到2倍且增加至少50元 仅供核对原因",
+                "本月 ¥${money(amount)}；此前 ${historyMonths.size} 个有记录月份（${historyMonths.last()} 至 ${historyMonths.first()}）月均 ¥${money(average)}\n达到 2 倍且增加至少 50 元 仅供核对原因",
                 rows.map { it.id }, amount, average, category)
         }
         return (duplicates + changes).take(40)

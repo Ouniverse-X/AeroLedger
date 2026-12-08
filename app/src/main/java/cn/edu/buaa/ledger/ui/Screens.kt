@@ -117,7 +117,7 @@ fun MonthSelectionDialog(
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("${value}月", color = if (enabled) MaterialTheme.colorScheme.onSurface
+                                        Text("${value} 月", color = if (enabled) MaterialTheme.colorScheme.onSurface
                                             else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
                                     }
                                 }

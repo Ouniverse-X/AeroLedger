@@ -66,8 +66,8 @@ fun MemoryScreen(state: LabSnapshot, actions: LabActions, initialEntryId: String
     val selectedMonth = period.takeIf { it.length == 7 }?.let(YearMonth::parse)
     val selectedYear = period.toIntOrNull()
     val periodLabel = when {
-        selectedMonth != null -> "${selectedMonth.year}年${selectedMonth.monthValue}月"
-        selectedYear != null -> "${selectedYear}年"
+        selectedMonth != null -> "${selectedMonth.year} 年 ${selectedMonth.monthValue} 月"
+        selectedYear != null -> "${selectedYear} 年"
         else -> "最近 6 个月"
     }
     val visible = events.filter { event ->
@@ -143,12 +143,12 @@ fun MemoryScreen(state: LabSnapshot, actions: LabActions, initialEntryId: String
                     })
                     monthsByYear.forEach { (year, months) ->
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("${year}年全年") }, onClick = {
+                        DropdownMenuItem(text = { Text("${year} 年全年") }, onClick = {
                             period = year.toString()
                             choosingPeriod = false
                         })
                         months.forEach { month ->
-                            DropdownMenuItem(text = { Text("${month.year}年${month.monthValue}月") }, onClick = {
+                            DropdownMenuItem(text = { Text("${month.year} 年 ${month.monthValue} 月") }, onClick = {
                                 period = month.toString()
                                 choosingPeriod = false
                             })
@@ -167,7 +167,7 @@ fun MemoryScreen(state: LabSnapshot, actions: LabActions, initialEntryId: String
         }
 
         visible.groupBy { YearMonth.from(it.date) }.forEach { (month, group) ->
-            LabSection("${month.year}年${month.monthValue}月", "${group.size} 件")
+            LabSection("${month.year} 年 ${month.monthValue} 月", "${group.size} 件")
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 group.forEach { event ->
                     MemoryEventRow(event) { openedId = event.memory.id }
@@ -260,7 +260,7 @@ private fun MemoryEventRow(event: DatedMemory, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(event.memory.title, style = MaterialTheme.typography.titleSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${event.date.dayOfMonth}日 · ${categoryName(event.memory.category)}",
+                Text("${event.date.dayOfMonth} 日 · ${categoryName(event.memory.category)}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
