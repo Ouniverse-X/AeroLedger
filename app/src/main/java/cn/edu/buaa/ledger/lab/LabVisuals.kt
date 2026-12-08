@@ -95,7 +95,7 @@ val LabRose = Color(0xFFB14F73)
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) },
         singleLine = lines == 1, minLines = lines, shape = RoundedCornerShape(15.dp))
 }
-fun labTime(value: Long): String = DateTimeFormatter.ofPattern("MM月dd日 HH:mm")
+fun labTime(value: Long): String = DateTimeFormatter.ofPattern("MM 月 dd 日 HH:mm")
     .format(Instant.ofEpochMilli(value).atZone(ZoneId.systemDefault()))
 
 @Composable fun LabEntryPicker(entries: List<LabEntry>, selected: Set<String> = emptySet(), single: Boolean = false,
@@ -129,8 +129,14 @@ fun labTime(value: Long): String = DateTimeFormatter.ofPattern("MM月dd日 HH:mm
         val entry = entries.firstOrNull { it.id == id }
         if (entry == null) Text("原账目已删除（${id.take(10)}…）", style = MaterialTheme.typography.bodySmall)
         else TextButton({ onOpen(entry) }, Modifier.fillMaxWidth()) {
-            Text("${entry.date}  ${entry.note.ifBlank { categoryName(entry.category) }}  ${if(entry.type == "income") "+" else "−"}¥${LabRules.money(entry.amountCents)}",
-                Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(entry.note.ifBlank { categoryName(entry.category) }, style = MaterialTheme.typography.bodyMedium)
+                    Text(entry.date.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("${if (entry.type == "income") "+" else "−"}¥ ${LabRules.money(entry.amountCents)}",
+                    style = MaterialTheme.typography.bodyMedium, color = if (entry.type == "income") LabTeal else LabRose)
+            }
         }
     }
 }
