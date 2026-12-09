@@ -17,6 +17,9 @@ class LedgerApp : Application() {
         if (!ready) {
             repository.initialize()
             demoReset.finishPending()
+            if (BuildConfig.PRIVATE_STARTUP_LEDGER) {
+                cn.edu.buaa.ledger.data.seedPrivateStartupLedger(this, repository)
+            }
             ready = true
         }
     }

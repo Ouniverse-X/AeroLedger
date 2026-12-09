@@ -40,6 +40,7 @@ import cn.edu.buaa.ledger.capture.CaptureSettingsScreen
 import cn.edu.buaa.ledger.recognition.ImageEntry
 import cn.edu.buaa.ledger.recognition.RecognitionViewModel
 import cn.edu.buaa.ledger.*
+import cn.edu.buaa.ledger.BuildConfig
 import cn.edu.buaa.ledger.data.*
 import cn.edu.buaa.ledger.domain.*
 import cn.edu.buaa.ledger.lab.*
@@ -204,12 +205,24 @@ private const val PLAN_NOTIFICATIONS_ENABLED = "缴费计划通知已开启"
         else if (showingReviewStory) onSystemBars(false, false)
         else onSystemBars(dark, !dark)
     }
-    var tab by rememberSaveable {mutableStateOf(Destination.HOME)}
+    var tab by rememberSaveable {
+        mutableStateOf(if (BuildConfig.PRIVATE_STARTUP_LEDGER) Destination.BILLS else Destination.HOME)
+    }
     var filter by remember { mutableStateOf(vm.billsFilter.copy(day = null)) }
     var statisticsFilter by remember { mutableStateOf(FilterSpec(vm.statisticsFilter.month)) }
     fun change(next: FilterSpec) { filter = next.copy(day = null); vm.billsFilter = filter }
     fun changeStatistics(next: FilterSpec) { statisticsFilter = FilterSpec(next.month); vm.statisticsFilter = statisticsFilter }
     val today = rememberDeviceDate()
+    var startupMonthSelected by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(data.ready, today) {
+        if (BuildConfig.PRIVATE_STARTUP_LEDGER && data.ready && !startupMonthSelected) {
+            val latestDate = data.entries.maxOfOrNull { it.dateEpochDay }?.let(LocalDate::ofEpochDay)
+            if (latestDate != null && tab == Destination.BILLS && settingsPage == null) {
+                change(FilterSpec(minOf(YearMonth.from(latestDate), YearMonth.from(today))))
+            }
+            startupMonthSelected = true
+        }
+    }
     var lastToday by remember { mutableStateOf(today) }
     LaunchedEffect(today) {
         fun updated(current: FilterSpec): FilterSpec {

@@ -142,3 +142,13 @@ Debug产物位于`app/build/outputs/apk/debug/app-debug.apk`，Release为`app/bu
 项目独立实现，参考了 MoneyBook 的离线记账结构和 AutoAccounting 的账单处理思路。[MoneyBook](https://github.com/AndersOnLin4/moneybook) · [AutoAccounting](https://github.com/AutoAccountingOrg/AutoAccounting)
 
 维护约定：功能、使用入口或兼容性变更时，同一提交同步更新 README。发布新版本时，同时更新下载链接与安装说明。
+
+### 可选的本地私人账本包
+
+普通构建适合团队分发。若需在私人设备上首次打开时预置账目，可在仓库外准备一个专用目录，其中只放按航小账格式生成的 UTF-8 文件 `private-startup-ledger.csv`，然后构建：
+
+```bash
+./gradlew :app:assembleRelease -PaeroledgerPrivateAssets=/path/to/private-ledger-assets
+```
+
+私人版的应用标识为 `cn.edu.buaa.ledger.privateledger`，可与正式版同时安装。它首次初始化空账本时读入 CSV，启动进入账单页，默认选择最近有记录的月份。已有账目不会被覆盖，删除记录后也不会在下次打开时重新导入。通过「我的 → 数据导入与导出」仍可导入和导出。私人版 APK 内含原始 CSV，请仅在自己的设备使用。

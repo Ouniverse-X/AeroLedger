@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState);enableEdgeToEdge()
         if(savedInstanceState==null && intent.hasExtra("open_plan")) openedPlan=intent.getLongExtra("open_plan",-1)
         if (savedInstanceState == null) receiveQuickEntry(intent)
-        val playStartup = firstActivity && savedInstanceState == null &&
+        val playStartup = !BuildConfig.PRIVATE_STARTUP_LEDGER && firstActivity && savedInstanceState == null &&
             intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
             !intent.hasExtra("open_plan") && quickRequest == null
         firstActivity = false

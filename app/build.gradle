@@ -4,6 +4,13 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+def privateLedgerAssets = providers.gradleProperty('aeroledgerPrivateAssets')
+    .map { rootProject.file(it) }
+def privateLedgerEnabled = privateLedgerAssets.isPresent()
+if (privateLedgerEnabled && !new File(privateLedgerAssets.get(), 'private-startup-ledger.csv').isFile()) {
+    throw new GradleException('The private assets directory must contain private-startup-ledger.csv.')
+}
+
 android {
     namespace 'cn.edu.buaa.ledger'
     compileSdk 35
@@ -11,6 +18,12 @@ android {
 
     defaultConfig {
         applicationId 'cn.edu.buaa.ledger'
+        if (privateLedgerEnabled) {
+            applicationIdSuffix '.privateledger'
+            versionNameSuffix '-private'
+        }
+        manifestPlaceholders = [ledgerAppLabel: privateLedgerEnabled ? '航小账 · 私人账本' : '航小账']
+        buildConfigField 'boolean', 'PRIVATE_STARTUP_LEDGER', privateLedgerEnabled.toString()
         minSdk 26
         targetSdk 35
         versionCode 5
@@ -35,7 +48,10 @@ android {
     }
     bundle { language { enableSplit false } }
     lint { abortOnError true }
-    sourceSets { androidTest.assets.srcDirs += files("$projectDir/schemas") }
+    sourceSets {
+        androidTest.assets.srcDirs += files("$projectDir/schemas")
+        if (privateLedgerEnabled) main.assets.srcDir(privateLedgerAssets.get())
+    }
 }
 
 ksp { arg('room.schemaLocation', "$projectDir/schemas") }
