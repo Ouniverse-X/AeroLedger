@@ -21,7 +21,7 @@
 
 ## 本次提交与安装
 
-**[下载 v1.1.2 私人版 APK](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.1.2.apk)**（versionCode 7）。本版包含演示数据重置、桌面组件添加反馈和账单 OCR 解析更新。校验值见 [SHA256SUMS](releases/SHA256SUMS)。
+**[下载 v1.1.2 APK](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.1.2.apk)**（versionCode 7）。本版包含演示数据重置、桌面组件添加反馈和账单 OCR 解析更新。校验值见 [SHA256SUMS](releases/SHA256SUMS)。
 
 课程提交时的 v1.1.0 APK 仍可在 `releases/` 中找到。验收与展示资料记录的是当时的构建，见 [功能指南](FEATURE_GUIDE.md)、[展示指南](VIDEO_GUIDE.md) 和 [交付检查](DELIVERY_CHECK.md)。
 
@@ -33,9 +33,9 @@ adb -s <设备序列号> install -r .\releases\AeroLedger-v1.1.2.apk
 adb -s <设备序列号> shell am start -n cn.edu.buaa.ledger.privateledger/cn.edu.buaa.ledger.MainActivity
 ```
 
-此 APK 为私人账本版（应用内版本 `1.1.2-private`，versionCode 7）。包内含预置的 1,338 笔微信账单，可从 APK 提取原始 CSV。首次初始化空账本时会自动导入，冷启动展示结束后进入账单页，后续仍可在「我的 → 数据导入与导出」管理 CSV。
+此 APK 包含预置的 1,338 笔微信账单，可从 APK 提取原始 CSV。首次初始化空账本时会自动导入，冷启动展示结束后进入账单页，后续仍可在「我的 → 数据导入与导出」管理 CSV。
 
-私人版在手机上显示为「航小账」，使用独立应用标识 `cn.edu.buaa.ledger.privateledger`，可以与正式版并存。直接从源码按默认配置构建时，仍生成不含私人账单的普通版。
+应用在手机上显示为「航小账」，使用独立应用标识 `cn.edu.buaa.ledger.privateledger`，可以与正式版并存。直接从源码按默认配置构建时，会生成不含预置账单的安装包。
 
 本地开发目录为`D:\AeroLedger`，本机双击 **`start-lab.cmd`** 构建并启动新版专用模拟器；原`start.cmd`仍可启动原开发模拟器。以上入口依赖本机`artifacts`环境，提交ZIP内请按下文配置Android Studio/SDK运行，或直接安装附带APK。
 
@@ -143,7 +143,7 @@ Debug产物位于`app/build/outputs/apk/debug/app-debug.apk`，Release为`app/bu
 
 维护约定：功能、使用入口或兼容性变更时，同一提交同步更新 README。发布新版本时，同时更新下载链接与安装说明。
 
-### 可选的本地私人账本包
+### 可选的本地账本预置
 
 普通构建适合团队分发。若需在私人设备上首次打开时预置账目，可在仓库外准备一个专用目录，其中只放按航小账格式生成的 UTF-8 文件 `private-startup-ledger.csv`，然后构建：
 
@@ -151,4 +151,4 @@ Debug产物位于`app/build/outputs/apk/debug/app-debug.apk`，Release为`app/bu
 ./gradlew :app:assembleRelease -PaeroledgerPrivateAssets=/path/to/private-ledger-assets
 ```
 
-私人版的应用标识为 `cn.edu.buaa.ledger.privateledger`，可与正式版同时安装。它首次初始化空账本时读入 CSV，冷启动展示结束后进入账单页，默认选择最近有记录的月份。已有账目不会被覆盖，删除记录后也不会在下次打开时重新导入。通过「我的 → 数据导入与导出」仍可导入和导出。私人版 APK 内含原始 CSV，请仅在自己的设备使用。
+启用预置账本时，应用标识为 `cn.edu.buaa.ledger.privateledger`，可与正式版同时安装。它首次初始化空账本时读入 CSV，冷启动展示结束后进入账单页，默认选择最近有记录的月份。已有账目不会被覆盖，删除记录后也不会在下次打开时重新导入。通过「我的 → 数据导入与导出」仍可导入和导出。预置账本 APK 内含原始 CSV，请仅在自己的设备使用。
