@@ -4,6 +4,33 @@
 
 **[下载 AeroLedger v1.1.2 APK](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.1.2.apk)** · **Android 8.0 及以上** · [历史安装包](releases/) · [SHA-256 校验值](releases/SHA256SUMS)
 
+## 大作业信息
+
+| 项目 | 内容 |
+| --- | --- |
+| 组号 | 10组 |
+| 题目号 / 题目 | 9 / 北航校园生活记账本 |
+| 组长 | 贾鑫洋，24373313 |
+| 提交压缩包 | `10组-贾鑫洋-24373313-9.zip` |
+
+| 成员 | 学号 |
+| --- | --- |
+| 贾鑫洋 | 24373313 |
+| 欧阳晨 | 24373470 |
+| 邓宇翔 | 24373294 |
+| 林之吟 | 24373035 |
+| 俞博文 | 23373081 |
+
+课程验收与展示材料保留在仓库中，记录课程提交时的功能和验证结果。[功能验收指南](FEATURE_GUIDE.md) · [视频展示指南](VIDEO_GUIDE.md) · [交付检查](DELIVERY_CHECK.md)
+
+## 视频演示
+
+这段约 37 秒的录屏展示从文本提取账目、保存后查看收支变化，以及修改月度预算。录屏使用示例账目，界面来自早期版本。
+
+[![点击观看记账与预算演示](assets/demo/entry-and-budget.jpg)](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/assets/demo/entry-and-budget.mp4)
+
+[打开 MP4 视频](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/assets/demo/entry-and-budget.mp4)
+
 ## 安装与使用
 
 下载 APK 后，在安卓手机上打开并按系统提示安装。v1.1.2 新增演示数据重置，改进了桌面组件添加反馈和账单 OCR 解析。
@@ -81,25 +108,6 @@ Windows 可使用 `gradlew.bat`。Debug APK 位于 `app/build/outputs/apk/debug/
 启用预置时使用独立应用标识 `cn.edu.buaa.ledger.privateledger`。首次初始化空账本时导入一次，之后删除记录也不会触发重新导入。生成的 APK 内含原始 CSV。
 
 </details>
-
-## 大作业信息
-
-| 项目 | 内容 |
-| --- | --- |
-| 组号 | 10组 |
-| 题目号 / 题目 | 9 / 北航校园生活记账本 |
-| 组长 | 贾鑫洋，24373313 |
-| 提交压缩包 | `10组-贾鑫洋-24373313-9.zip` |
-
-| 成员 | 学号 |
-| --- | --- |
-| 贾鑫洋 | 24373313 |
-| 欧阳晨 | 24373470 |
-| 邓宇翔 | 24373294 |
-| 林之吟 | 24373035 |
-| 俞博文 | 23373081 |
-
-课程验收与展示材料保留在仓库中，记录课程提交时的功能和验证结果。[功能验收指南](FEATURE_GUIDE.md) · [视频展示指南](VIDEO_GUIDE.md) · [交付检查](DELIVERY_CHECK.md)
 
 ## 项目参考
 
