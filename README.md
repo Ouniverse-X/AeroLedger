@@ -1,3 +1,5 @@
+<img src="assets/brand/aeroledger-icon.png" alt="航小账 AeroLedger LOGO" width="120" />
+
 # 航小账 · AeroLedger
 
 面向北航校园生活的离线 Android 记账本。记录日常收支，查看预算、统计与学期回顾，管理缴费计划。支持手动、文本和图片记账，数据保存在手机上，无需注册。
@@ -22,14 +24,6 @@
 | 俞博文 | 23373081 |
 
 课程验收与展示材料保留在仓库中，记录课程提交时的功能和验证结果。[功能验收指南](FEATURE_GUIDE.md) · [视频展示指南](VIDEO_GUIDE.md) · [交付检查](DELIVERY_CHECK.md)
-
-## 视频演示
-
-这段约 37 秒的录屏展示从文本提取账目、保存后查看收支变化，以及修改月度预算。录屏使用示例账目，界面来自早期版本。
-
-[![点击观看记账与预算演示](assets/demo/entry-and-budget.jpg)](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/assets/demo/entry-and-budget.mp4)
-
-[打开 MP4 视频](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/assets/demo/entry-and-budget.mp4)
 
 ## 安装与使用
 
