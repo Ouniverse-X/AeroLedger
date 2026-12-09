@@ -21,21 +21,21 @@
 
 ## 本次提交与安装
 
-源码基于 [Ouniverse-X/AeroLedger](https://github.com/Ouniverse-X/AeroLedger)，于 **2026-12-07** 拉取`main`提交 **`d2b8a17e037510549e53c67a9a78a7f775e513c2`**，在此基础上新增校园实验室六项功能及黑白叙事回顾。本地版本为 **1.1.0 / versionCode 5**；本轮完整代码位于 `main` 分支。
+**[下载 v1.1.2 私人版 APK](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.1.2.apk)**（versionCode 7）。本版包含演示数据重置、桌面组件添加反馈和账单 OCR 解析更新。校验值见 [SHA256SUMS](releases/SHA256SUMS)。
 
-**[下载 v1.1.0 APK](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.1.0.apk)** 为本次源码构建包，仓库与桌面提交ZIP均包含此版本。验收步骤见 [FEATURE_GUIDE.md](FEATURE_GUIDE.md)，短视频与静态图片展示说明见 [VIDEO_GUIDE.md](VIDEO_GUIDE.md)，测试结果见 [DELIVERY_CHECK.md](DELIVERY_CHECK.md)，校验值见 [releases/SHA256SUMS](releases/SHA256SUMS)。ZIP包含完整源码、资源、测试、数据库结构和Gradle Wrapper，以及新版APK。
+课程提交时的 v1.1.0 APK 仍可在 `releases/` 中找到。验收与展示资料记录的是当时的构建，见 [功能指南](FEATURE_GUIDE.md)、[展示指南](VIDEO_GUIDE.md) 和 [交付检查](DELIVERY_CHECK.md)。
 
 支持 **Android 8.0 / API26及以上**。把本次APK传到安卓手机，打开文件并按系统提示完成安装，再启动“航小账”。不需要服务器、网页地址或账号。也可通过ADB在专用测试设备运行：
 
 ```powershell
 adb devices
-adb -s <设备序列号> install -r .\releases\AeroLedger-v1.1.0.apk
-adb -s <设备序列号> shell am start -n cn.edu.buaa.ledger/.MainActivity
+adb -s <设备序列号> install -r .\releases\AeroLedger-v1.1.2.apk
+adb -s <设备序列号> shell am start -n cn.edu.buaa.ledger.privateledger/cn.edu.buaa.ledger.MainActivity
 ```
 
-本次安装包使用本机开发签名，适合课程演示，与GitHub历史发布包签名可能不同。若签名冲突，请保留旧账本，先导出需要的数据，使用另一台专用设备安装；不要直接卸载含个人账目的旧应用。曾安装本地v1.2.7的用户也不应强行降级。
+此 APK 为私人账本版（应用内版本 `1.1.2-private`，versionCode 7）。包内含预置的 1,338 笔微信账单，可从 APK 提取原始 CSV。首次初始化空账本时会自动导入，打开账单页，后续仍可在「我的 → 数据导入与导出」管理 CSV。
 
-GitHub的 [v1.0.3历史发布包](https://github.com/Ouniverse-X/AeroLedger/releases/download/v1.0.3/AeroLedger-v1.0.3.apk) 不含本次新增支付页面识别，不能代替ZIP中本次构建的APK。
+私人版使用独立应用标识 `cn.edu.buaa.ledger.privateledger`，可以与正式版并存。直接从源码按默认配置构建时，仍生成不含私人账单的普通版。
 
 本地开发目录为`D:\AeroLedger`，本机双击 **`start-lab.cmd`** 构建并启动新版专用模拟器；原`start.cmd`仍可启动原开发模拟器。以上入口依赖本机`artifacts`环境，提交ZIP内请按下文配置Android Studio/SDK运行，或直接安装附带APK。
 
