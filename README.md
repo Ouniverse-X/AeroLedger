@@ -33,7 +33,7 @@ adb -s <设备序列号> install -r .\releases\AeroLedger-v1.1.2.apk
 adb -s <设备序列号> shell am start -n cn.edu.buaa.ledger.privateledger/cn.edu.buaa.ledger.MainActivity
 ```
 
-此 APK 为私人账本版（应用内版本 `1.1.2-private`，versionCode 7）。包内含预置的 1,338 笔微信账单，可从 APK 提取原始 CSV。首次初始化空账本时会自动导入，打开账单页，后续仍可在「我的 → 数据导入与导出」管理 CSV。
+此 APK 为私人账本版（应用内版本 `1.1.2-private`，versionCode 7）。包内含预置的 1,338 笔微信账单，可从 APK 提取原始 CSV。首次初始化空账本时会自动导入，冷启动展示结束后进入账单页，后续仍可在「我的 → 数据导入与导出」管理 CSV。
 
 私人版在手机上显示为「航小账」，使用独立应用标识 `cn.edu.buaa.ledger.privateledger`，可以与正式版并存。直接从源码按默认配置构建时，仍生成不含私人账单的普通版。
 
@@ -151,4 +151,4 @@ Debug产物位于`app/build/outputs/apk/debug/app-debug.apk`，Release为`app/bu
 ./gradlew :app:assembleRelease -PaeroledgerPrivateAssets=/path/to/private-ledger-assets
 ```
 
-私人版的应用标识为 `cn.edu.buaa.ledger.privateledger`，可与正式版同时安装。它首次初始化空账本时读入 CSV，启动进入账单页，默认选择最近有记录的月份。已有账目不会被覆盖，删除记录后也不会在下次打开时重新导入。通过「我的 → 数据导入与导出」仍可导入和导出。私人版 APK 内含原始 CSV，请仅在自己的设备使用。
+私人版的应用标识为 `cn.edu.buaa.ledger.privateledger`，可与正式版同时安装。它首次初始化空账本时读入 CSV，冷启动展示结束后进入账单页，默认选择最近有记录的月份。已有账目不会被覆盖，删除记录后也不会在下次打开时重新导入。通过「我的 → 数据导入与导出」仍可导入和导出。私人版 APK 内含原始 CSV，请仅在自己的设备使用。
