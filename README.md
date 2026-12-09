@@ -35,7 +35,7 @@ adb -s <设备序列号> shell am start -n cn.edu.buaa.ledger.privateledger/cn.e
 
 此 APK 为私人账本版（应用内版本 `1.1.2-private`，versionCode 7）。包内含预置的 1,338 笔微信账单，可从 APK 提取原始 CSV。首次初始化空账本时会自动导入，打开账单页，后续仍可在「我的 → 数据导入与导出」管理 CSV。
 
-私人版使用独立应用标识 `cn.edu.buaa.ledger.privateledger`，可以与正式版并存。直接从源码按默认配置构建时，仍生成不含私人账单的普通版。
+私人版在手机上显示为「航小账」，使用独立应用标识 `cn.edu.buaa.ledger.privateledger`，可以与正式版并存。直接从源码按默认配置构建时，仍生成不含私人账单的普通版。
 
 本地开发目录为`D:\AeroLedger`，本机双击 **`start-lab.cmd`** 构建并启动新版专用模拟器；原`start.cmd`仍可启动原开发模拟器。以上入口依赖本机`artifacts`环境，提交ZIP内请按下文配置Android Studio/SDK运行，或直接安装附带APK。
 

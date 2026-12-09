@@ -22,7 +22,7 @@ android {
             applicationIdSuffix '.privateledger'
             versionNameSuffix '-private'
         }
-        manifestPlaceholders = [ledgerAppLabel: privateLedgerEnabled ? '航小账 · 私人账本' : '航小账']
+        manifestPlaceholders = [ledgerAppLabel: '航小账']
         buildConfigField 'boolean', 'PRIVATE_STARTUP_LEDGER', privateLedgerEnabled.toString()
         minSdk 26
         targetSdk 35
