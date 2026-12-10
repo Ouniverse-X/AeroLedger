@@ -4,13 +4,13 @@
 
 面向北航校园生活的离线 Android 记账本。记录日常收支，查看预算、统计与学期回顾，管理缴费计划。支持手动、文本和图片记账，数据保存在手机上，无需注册。
 
-**[下载 AeroLedger v1.1.2 APK](https://github.com/Ouniverse-X/AeroLedger/raw/refs/heads/main/releases/AeroLedger-v1.1.2.apk)** · **Android 8.0 及以上** · [历史安装包](releases/) · [SHA-256 校验值](releases/SHA256SUMS)
+**[下载 AeroLedger v1.1.3 APK](https://github.com/Ouniverse-X/AeroLedger/releases/download/v1.1.3/AeroLedger-v1.1.3.apk)** · **Android 8.0 及以上** · [历史安装包](releases/) · [SHA-256 校验值](releases/SHA256SUMS)
 
 ## 安装与使用
 
-下载 APK 后，在安卓手机上打开并按系统提示安装。v1.1.2 新增演示数据重置，改进了桌面组件添加反馈和账单 OCR 解析。
+下载 APK 后，在安卓手机上打开并按系统提示安装。v1.1.3 首次安装时从空账本开始，可通过「我的 → 数据导入与导出」添加自己的账目。校园实验室仍提供独立的虚构示例。
 
-当前下载包内含 1,338 笔预置微信账单，原始 CSV 可从 APK 中提取。首次初始化空账本时自动导入，学期展示结束后进入最近有记录的月份。应用在桌面显示为「航小账」，使用独立应用标识，可与普通构建同时安装。从源码默认构建时，账本从空白开始。
+v1.1.3 可覆盖升级同签名的 v1.1.2，覆盖升级会保留设备已有的数据。v1.1.0 使用不同的应用标识，两个版本可以并存。
 
 | 入口 | 功能 |
 | --- | --- |
@@ -73,18 +73,7 @@ cd AeroLedger
 
 Windows 可使用 `gradlew.bat`。Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。应用源码在 `app/src/main/`，数据库结构快照在 `app/schemas/`，测试位于 `app/src/test/` 与 `app/src/androidTest/`。
 
-<details>
-<summary>配置本地账本预置</summary>
-
-在仓库外创建只含 `private-startup-ledger.csv` 的专用目录，然后构建：
-
-```bash
-./gradlew :app:assembleRelease -PaeroledgerPrivateAssets=/path/to/ledger-assets
-```
-
-启用预置时使用独立应用标识 `cn.edu.buaa.ledger.privateledger`。首次初始化空账本时导入一次，之后删除记录也不会触发重新导入。生成的 APK 内含原始 CSV。
-
-</details>
+品牌素材提供可编辑的矢量源文件。[下载定稿 LOGO SVG](assets/brand/aeroledger-icon.svg)
 
 ## 项目参考
 

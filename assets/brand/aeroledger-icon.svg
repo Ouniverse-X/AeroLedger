@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108" fill="none" stroke="none">
+  <title>AeroLedger — campus ledger</title>
+  <defs>
+    <linearGradient id="background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#2864DE" />
+      <stop offset="100%" stop-color="#153B88" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="25" fill="url(#background)" />
+  <path fill="#FFFFFF" d="M35,25 L61,25 L78,42 L78,78 Q78,84 72,84 L35,84 Q29,84 29,78 L29,31 Q29,25 35,25 Z" />
+  <path stroke="#9DEBDD" stroke-width="3.5" stroke-linecap="round" d="M25,39 L32,39 M25,53 L32,53 M25,67 L32,67" />
+  <path fill="#2257B8" fill-rule="evenodd" d="M38,59 L45,40 Q45.7,38 47.5,38 L50,38 Q51.8,38 52.5,40 L59.5,59 L53.8,59 L52.3,54.5 L44.5,54.5 L43,59 Z M46.2,50 L50.6,50 L48.4,43.5 Z" />
+  <path stroke="#2257B8" stroke-width="3" stroke-linecap="round" d="M41,66 L55,66 M41,74 L51,74" />
+  <g>
+    <path fill="#7BE6D0" d="M60,30 L86,22 L77,46 L70,37 L64,42 L65.5,33.5 Z" />
+    <path fill="#C9FFF2" d="M60,30 L86,22 L68.5,33.5 L65.5,33.5 Z" />
+    <path fill="#35BDA8" d="M68.5,33.5 L64,42 L70,37 L86,22 Z" />
+    <path fill="#7BE6D0" d="M68.5,33.5 L86,22 L77,46 L70,37 Z" />
+  </g>
+  <circle cx="73.5" cy="73" r="14" fill="#7BE6D0" stroke="#1D50A7" stroke-width="1.5" />
+  <path transform="translate(0 .5)" stroke="#164A9F" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M68,65 L73.5,70.5 L79,65 M73.5,70.5 L73.5,80 M68.5,71.5 L78.5,71.5 M68.5,75.5 L78.5,75.5" />
+</svg>
